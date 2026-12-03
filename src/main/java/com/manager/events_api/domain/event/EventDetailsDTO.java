@@ -6,6 +6,7 @@ import com.manager.events_api.domain.coupon.CouponResponseDTO;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
+import java.math.BigDecimal;
 
 public record EventDetailsDTO(UUID id,
                               String title,
@@ -14,5 +15,6 @@ public record EventDetailsDTO(UUID id,
                               Boolean remote,
                               OffsetDateTime date,
                               AddressResponseDTO address,
-                              List<CouponResponseDTO> coupons) {
+                              List<CouponResponseDTO> coupons,
+                              BigDecimal price) {
 }

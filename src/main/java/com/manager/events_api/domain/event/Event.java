@@ -6,6 +6,7 @@ import com.manager.events_api.domain.user.User;
 import jakarta.persistence.*;
 
 import java.time.OffsetDateTime;
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.UUID;
 
@@ -22,6 +23,8 @@ public class Event {
     private String eventUrl;
     private Boolean remote;
     private OffsetDateTime date;
+    @Column(nullable = false, precision = 10, scale = 2)
+    private BigDecimal price;
     @OneToOne(cascade = CascadeType.ALL)
     @JoinColumn(name = "address_id", nullable = true)
     private Address address;
@@ -77,6 +80,9 @@ public class Event {
     public void setDate(OffsetDateTime date) {
         this.date = date;
     }
+
+    public BigDecimal getPrice() { return price; }
+    public void setPrice(BigDecimal price) { this.price = price; }
 
     public Address getAddress() {
         return address;

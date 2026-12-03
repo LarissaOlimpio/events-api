@@ -11,21 +11,30 @@ import org.springframework.stereotype.Service;
 
 import java.time.OffsetDateTime;
 import java.util.UUID;
+import com.manager.events_api.domain.user.User;
+import com.manager.events_api.domain.user.Role;
+import com.manager.events_api.domain.user.UserRepository;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.context.SecurityContextHolder;
 
 @Service
 public class CouponService {
     private final EventRepository eventRepository;
     private final CouponRepository couponRepository;
     private final CouponMapper couponMapper;
+    private final UserRepository userRepository;
 
-    public CouponService(CouponRepository couponRepository, EventRepository eventRepository, CouponMapper couponMapper) {
+    public CouponService(CouponRepository couponRepository, EventRepository eventRepository, CouponMapper couponMapper, UserRepository userRepository) {
         this.couponRepository = couponRepository;
         this.eventRepository = eventRepository;
         this.couponMapper = couponMapper;
+        this.userRepository = userRepository;
     }
 
     public Coupon addCouponToEvent(UUID eventId, CouponRequestDTO data) {
-        Event event = eventRepository.findById(eventId).orElseThrow(() -> new IllegalArgumentException("Event not found"));
+        Event event = eventRepository.findById(eventId).orElseThrow(() -> new BusinessException("Event not found"));
+        authorize(event);
+        validateDiscount(data.discount());
         validCouponDates(data.validFrom(), data.validUntil());
         Coupon newCoupon = couponMapper.map(data);
         newCoupon.setEvent(event);
@@ -43,6 +52,8 @@ public class CouponService {
     public Coupon updateCoupon(UUID couponId, CouponRequestDTO data) {
         Coupon coupon = couponRepository.findById(couponId)
                 .orElseThrow(() -> new BusinessException("Coupon not found."));
+        authorize(coupon.getEvent());
+        validateDiscount(data.discount());
         validCouponDates(data.validFrom(), data.validUntil());
         couponMapper.updateCouponFromDTO(data, coupon);
         return couponRepository.save(coupon);
@@ -51,6 +62,7 @@ public class CouponService {
     public void deleteCoupon(UUID couponId) {
         Coupon coupon = couponRepository.findById(couponId)
                 .orElseThrow(() -> new BusinessException("Coupon not found."));
+        authorize(coupon.getEvent());
         couponRepository.delete(coupon);
     }
 
@@ -61,6 +73,17 @@ public class CouponService {
         if (validUntil.isBefore(OffsetDateTime.now())) {
             throw new BusinessException("validUntil must not be in the past");
         }
+    }
+
+    private void validateDiscount(Integer discount) {
+        if (discount == null || discount < 1 || discount > 100) throw new BusinessException("discount must be between 1 and 100");
+    }
+
+    private void authorize(Event event) {
+        User user = userRepository.findByEmail(SecurityContextHolder.getContext().getAuthentication().getName())
+                .orElseThrow(() -> new AccessDeniedException("Forbidden"));
+        if (user.getRole() != Role.ADMIN && (event.getOwner() == null || !event.getOwner().getId().equals(user.getId())))
+            throw new AccessDeniedException("Forbidden");
     }
 
 }

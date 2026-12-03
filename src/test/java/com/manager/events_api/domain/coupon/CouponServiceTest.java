@@ -3,6 +3,10 @@ package com.manager.events_api.domain.coupon;
 import com.manager.events_api.domain.event.Event;
 import com.manager.events_api.domain.event.EventRepository;
 import com.manager.events_api.infra.exceptions.BusinessException;
+import com.manager.events_api.domain.user.User;
+import com.manager.events_api.domain.user.UserRepository;
+import com.manager.events_api.domain.user.Role;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -12,6 +16,8 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.time.OffsetDateTime;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
 
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -29,8 +35,21 @@ public class CouponServiceTest {
     @Mock
     private CouponMapper couponMapper;
 
+    @Mock
+    private UserRepository userRepository;
+
     @InjectMocks
     private CouponService couponService;
+
+    @BeforeEach
+    void setUpAuthenticatedAdmin() {
+        User admin = new User();
+        admin.setEmail("admin@example.com");
+        admin.setRole(Role.ADMIN);
+        when(userRepository.findByEmail("admin@example.com")).thenReturn(Optional.of(admin));
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken("admin@example.com", "password"));
+    }
 
     @Test
     void shouldAddCouponSuccessfullyWhenDatesAreValid() {
@@ -62,7 +81,7 @@ public class CouponServiceTest {
         UUID eventId = UUID.randomUUID();
         CouponRequestDTO data = new CouponRequestDTO("SUMMER10", OffsetDateTime.now(), OffsetDateTime.now().plusDays(1), 20);
 
-        assertThrows(IllegalArgumentException.class, () -> couponService.addCouponToEvent(eventId, data));
+        assertThrows(BusinessException.class, () -> couponService.addCouponToEvent(eventId, data));
         verify(couponMapper, never()).map(any());
         verify(couponRepository, never()).save(any());
     }

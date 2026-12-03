@@ -3,11 +3,13 @@ package com.manager.events_api.domain.event;
 import com.manager.events_api.domain.address.AddressRequestDTO;
 
 import java.time.OffsetDateTime;
+import java.math.BigDecimal;
 
 import jakarta.validation.constraints.Future;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
+import jakarta.validation.constraints.DecimalMin;
 
 public record EventRequestDTO(
         @NotBlank(message = "Title is required")
@@ -27,5 +29,6 @@ public record EventRequestDTO(
         @NotNull(message = "Url is required")
         String eventUrl,
 
-        AddressRequestDTO address) {
+        AddressRequestDTO address,
+        @NotNull @DecimalMin("0.00") BigDecimal price) {
 }

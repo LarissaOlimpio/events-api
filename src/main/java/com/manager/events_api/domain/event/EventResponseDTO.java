@@ -4,6 +4,7 @@ import com.manager.events_api.domain.address.AddressResponseDTO;
 
 import java.time.OffsetDateTime;
 import java.util.UUID;
+import java.math.BigDecimal;
 
 public record EventResponseDTO(
         UUID id,
@@ -12,6 +13,7 @@ public record EventResponseDTO(
         String eventUrl,
         Boolean remote,
         OffsetDateTime date,
-        AddressResponseDTO address
+        AddressResponseDTO address,
+        BigDecimal price
 ) {
 }

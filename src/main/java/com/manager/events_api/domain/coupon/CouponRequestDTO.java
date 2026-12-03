@@ -14,7 +14,7 @@ public record CouponRequestDTO(
         @Future(message = "validUntil must be in the future")
         OffsetDateTime validUntil,
         @NotNull(message = "discount is required")
-        @Positive
+        @Min(1) @Max(100)
         Integer discount
 ) {
 }

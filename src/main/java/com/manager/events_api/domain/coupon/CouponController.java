@@ -4,6 +4,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import jakarta.validation.Valid;
 
 import java.util.UUID;
 
@@ -19,7 +20,7 @@ public class CouponController {
     }
 
     @PostMapping("event/{eventId}")
-    public ResponseEntity<CouponResponseDTO> create(@PathVariable UUID eventId, @RequestBody CouponRequestDTO data) {
+    public ResponseEntity<CouponResponseDTO> create(@PathVariable UUID eventId, @RequestBody @Valid CouponRequestDTO data) {
         Coupon newCoupon = this.couponService.addCouponToEvent(eventId, data);
         CouponResponseDTO response = couponMapper.toResponseDTO(newCoupon);
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
@@ -32,7 +33,7 @@ public class CouponController {
     }
 
     @PutMapping("/{couponId}")
-    public ResponseEntity<CouponResponseDTO> update(@PathVariable UUID couponId, @RequestBody CouponRequestDTO data) {
+    public ResponseEntity<CouponResponseDTO> update(@PathVariable UUID couponId, @RequestBody @Valid CouponRequestDTO data) {
         Coupon updatedCoupon = this.couponService.updateCoupon(couponId, data);
         return ResponseEntity.ok(couponMapper.toResponseDTO(updatedCoupon));
     }

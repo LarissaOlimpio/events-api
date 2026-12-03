@@ -5,6 +5,10 @@ import com.manager.events_api.domain.address.AddressMapper;
 import com.manager.events_api.domain.address.AddressRequestDTO;
 import com.manager.events_api.infra.exceptions.BusinessException;
 import com.manager.events_api.infra.exceptions.EventFinishedException;
+import com.manager.events_api.domain.user.User;
+import com.manager.events_api.domain.user.UserRepository;
+import com.manager.events_api.domain.user.Role;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -12,8 +16,11 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.time.OffsetDateTime;
+import java.math.BigDecimal;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -30,8 +37,21 @@ public class EventServiceTest {
     @Mock
     private AddressMapper addressMapper;
 
+    @Mock
+    private UserRepository userRepository;
+
     @InjectMocks
     private EventService eventService;
+
+    @BeforeEach
+    void setUpAuthenticatedAdmin() {
+        User admin = new User();
+        admin.setEmail("admin@example.com");
+        admin.setRole(Role.ADMIN);
+        when(userRepository.findByEmail("admin@example.com")).thenReturn(Optional.of(admin));
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken("admin@example.com", "password"));
+    }
 
     @Test
     void shouldCreateEventSuccessfullyWhenEventIsRemoteAndClearAddress() {
@@ -41,7 +61,8 @@ public class EventServiceTest {
                 OffsetDateTime.now().plusDays(5),
                 true,
                 "http://event.com",
-                null
+                null,
+                BigDecimal.ZERO
         );
         Event event = new Event();
         event.setRemote(true);
@@ -69,7 +90,8 @@ public class EventServiceTest {
                 OffsetDateTime.now().plusDays(5),
                 false,
                 "http://event.com",
-                addressDTO
+                addressDTO,
+                BigDecimal.ZERO
         );
         Address address = new Address();
         address.setCity("Sao Paulo");
@@ -99,7 +121,8 @@ public class EventServiceTest {
                 OffsetDateTime.now().plusDays(5),
                 true,
                 "http://event.com",
-                null
+                null,
+                BigDecimal.ZERO
         );
         when(repository.existsByTitleAndDate(data.title(), data.date())).thenReturn(true);
 
@@ -116,7 +139,8 @@ public class EventServiceTest {
                 OffsetDateTime.now().plusDays(5),
                 false,
                 "http://event.com",
-                null
+                null,
+                BigDecimal.ZERO
         );
         assertThrows(BusinessException.class, () -> eventService.createEvent(data));
         verify(eventMapper, never()).map(any());
@@ -143,7 +167,8 @@ public class EventServiceTest {
                 OffsetDateTime.now().plusDays(5),
                 true,
                 "http://event.com",
-                null
+                null,
+                BigDecimal.ZERO
         );
 
         when(repository.findById(eventId)).thenReturn(Optional.of(event));
@@ -182,7 +207,8 @@ public class EventServiceTest {
                 OffsetDateTime.now().plusDays(5),
                 false,
                 "http://event.com",
-                addressDTO
+                addressDTO,
+                BigDecimal.ZERO
         );
 
         when(repository.findById(eventId)).thenReturn(Optional.of(event));
@@ -219,7 +245,8 @@ public class EventServiceTest {
                 OffsetDateTime.now().plusDays(5),
                 false,
                 "http://event.com",
-                addressDTO
+                addressDTO,
+                BigDecimal.ZERO
         );
 
         Address mappedAddress = new Address();
@@ -255,7 +282,8 @@ public class EventServiceTest {
                 OffsetDateTime.now().plusDays(5),
                 true,
                 "http://event.com",
-                null
+                null,
+                BigDecimal.ZERO
         );
 
         assertThrows(EventFinishedException.class, () -> eventService.updateEvent(eventId, data));
@@ -278,7 +306,8 @@ public class EventServiceTest {
                 OffsetDateTime.now().plusDays(5),
                 false,
                 "http://event.com",
-                null
+                null,
+                BigDecimal.ZERO
         );
         assertThrows(BusinessException.class, () -> eventService.updateEvent(eventId, data));
         verify(eventMapper, never()).updateEventFromDTO(data, event);
@@ -313,7 +342,7 @@ public class EventServiceTest {
     @Test
     void shouldThrowWhenUpdatingEventThatDoesNotExist() {
         UUID eventId = UUID.randomUUID();
-        EventRequestDTO data = new EventRequestDTO("Title", "Description", OffsetDateTime.now().plusDays(1), true, "http://event.com", null);
+        EventRequestDTO data = new EventRequestDTO("Title", "Description", OffsetDateTime.now().plusDays(1), true, "http://event.com", null, BigDecimal.ZERO);
 
         assertThrows(BusinessException.class, () -> eventService.updateEvent(eventId, data));
         verify(eventMapper, never()).updateEventFromDTO(any(), any());

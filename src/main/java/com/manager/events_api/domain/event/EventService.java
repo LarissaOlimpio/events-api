@@ -12,6 +12,11 @@ import org.springframework.stereotype.Service;
 
 import java.time.OffsetDateTime;
 import java.util.UUID;
+import com.manager.events_api.domain.user.User;
+import com.manager.events_api.domain.user.Role;
+import com.manager.events_api.domain.user.UserRepository;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.context.SecurityContextHolder;
 
 @Service
 public class EventService {
@@ -19,11 +24,13 @@ public class EventService {
     private final EventRepository repository;
     private final EventMapper eventMapper;
     private final AddressMapper addressMapper;
+    private final UserRepository userRepository;
 
-    public EventService(EventRepository repository, EventMapper eventMapper, AddressMapper addressMapper) {
+    public EventService(EventRepository repository, EventMapper eventMapper, AddressMapper addressMapper, UserRepository userRepository) {
         this.repository = repository;
         this.eventMapper = eventMapper;
         this.addressMapper = addressMapper;
+        this.userRepository = userRepository;
     }
 
     public Event createEvent(EventRequestDTO data) {
@@ -32,6 +39,9 @@ public class EventService {
             throw new BusinessException("Address is required");
         }
         Event newEvent = eventMapper.map(data);
+        User current = currentUser();
+        if (current.getRole() == Role.VIEWER) throw new AccessDeniedException("Forbidden");
+        newEvent.setOwner(current);
 
         if (newEvent.getRemote()) {
             newEvent.setAddress(null);
@@ -55,6 +65,7 @@ public class EventService {
     public void deleteEvent(UUID eventId) {
         Event event = repository.findById(eventId)
                 .orElseThrow(() -> new BusinessException("Event not found."));
+        authorizeOwnerOrAdmin(event);
         ensureEventIsEditable(event);
         this.repository.delete(event);
     }
@@ -63,6 +74,7 @@ public class EventService {
     public Event updateEvent(UUID eventId, EventRequestDTO data) {
         Event event = repository.findById(eventId)
                 .orElseThrow(() -> new BusinessException("Event not found."));
+        authorizeOwnerOrAdmin(event);
         ensureEventIsEditable(event);
         handleAddressUpdate(event, data);
         eventMapper.updateEventFromDTO(data, event);
@@ -97,5 +109,16 @@ public class EventService {
         if (exists) {
             throw new BusinessException("An event with this title and date already exists");
         }
+    }
+
+    private User currentUser() {
+        String email = SecurityContextHolder.getContext().getAuthentication().getName();
+        return userRepository.findByEmail(email).orElseThrow(() -> new AccessDeniedException("Forbidden"));
+    }
+
+    private void authorizeOwnerOrAdmin(Event event) {
+        User user = currentUser();
+        if (user.getRole() != Role.ADMIN && (event.getOwner() == null || !event.getOwner().getId().equals(user.getId())))
+            throw new AccessDeniedException("Forbidden");
     }
 }
