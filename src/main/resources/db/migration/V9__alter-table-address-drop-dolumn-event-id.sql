@@ -1,0 +1,2 @@
+ALTER TABLE address
+    DROP COLUMN IF EXISTS event_id;

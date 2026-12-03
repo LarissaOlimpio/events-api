@@ -16,10 +16,6 @@ public class Address {
     private String city;
     private String uf;
 
-    @ManyToOne
-    @JoinColumn(name = "event_id")
-    private Event event;
-
     public UUID getId() {
         return id;
     }
@@ -40,7 +36,4 @@ public class Address {
         this.uf = uf;
     }
 
-    public void setEvent(Event event) {
-        this.event = event;
-    }
 }
