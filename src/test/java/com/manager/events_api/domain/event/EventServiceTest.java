@@ -48,7 +48,7 @@ public class EventServiceTest {
         User admin = new User();
         admin.setEmail("admin@example.com");
         admin.setRole(Role.ADMIN);
-        when(userRepository.findByEmail("admin@example.com")).thenReturn(Optional.of(admin));
+        lenient().when(userRepository.findByEmail("admin@example.com")).thenReturn(Optional.of(admin));
         SecurityContextHolder.getContext().setAuthentication(
                 new UsernamePasswordAuthenticationToken("admin@example.com", "password"));
     }
@@ -62,8 +62,8 @@ public class EventServiceTest {
                 true,
                 "http://event.com",
                 null,
-                BigDecimal.ZERO
-        );
+                BigDecimal.ZERO,
+        EventCategory.PARTY);
         Event event = new Event();
         event.setRemote(true);
         when(eventMapper.map(data)).thenReturn(event);
@@ -73,17 +73,30 @@ public class EventServiceTest {
         assertNotNull(result);
         assertTrue(result.getRemote());
         assertNull(result.getAddress());
+        assertEquals("workshop-java", result.getSlug());
         verify(eventMapper).map(data);
         verify(repository).save(any(Event.class));
 
     }
 
     @Test
+    void slugRemovesAccentsAndPunctuationAndUsesCollisionSuffix() {
+        EventRequestDTO data = new EventRequestDTO("Café: Rock & Roll!", "Description", OffsetDateTime.now().plusDays(5), true,
+                "http://event.com", null, BigDecimal.ZERO, EventCategory.PARTY);
+        Event event = new Event(); event.setRemote(true);
+        when(repository.existsByTitleAndDate(data.title(), data.date())).thenReturn(false);
+        when(repository.existsBySlug("cafe-rock-roll")).thenReturn(true);
+        when(eventMapper.map(data)).thenReturn(event);
+        when(repository.save(any(Event.class))).thenReturn(event);
+        Event created = eventService.createEvent(data);
+        assertTrue(created.getSlug().matches("cafe-rock-roll-[a-z0-9]{5}"));
+    }
+
+    @Test
     void shouldCreateEventSuccessfullyWhenEventIsNotRemoteAndAddressIsFull() {
         AddressRequestDTO addressDTO = new AddressRequestDTO(
                 "Sao Paulo",
-                "SP"
-        );
+                "SP", null, null);
         EventRequestDTO data = new EventRequestDTO(
                 "Workshop Java",
                 "Description",
@@ -91,8 +104,8 @@ public class EventServiceTest {
                 false,
                 "http://event.com",
                 addressDTO,
-                BigDecimal.ZERO
-        );
+                BigDecimal.ZERO,
+        EventCategory.PARTY);
         Address address = new Address();
         address.setCity("Sao Paulo");
         address.setUf("SP");
@@ -122,8 +135,8 @@ public class EventServiceTest {
                 true,
                 "http://event.com",
                 null,
-                BigDecimal.ZERO
-        );
+                BigDecimal.ZERO,
+        EventCategory.PARTY);
         when(repository.existsByTitleAndDate(data.title(), data.date())).thenReturn(true);
 
         assertThrows(BusinessException.class, () -> eventService.createEvent(data));
@@ -140,8 +153,8 @@ public class EventServiceTest {
                 false,
                 "http://event.com",
                 null,
-                BigDecimal.ZERO
-        );
+                BigDecimal.ZERO,
+        EventCategory.PARTY);
         assertThrows(BusinessException.class, () -> eventService.createEvent(data));
         verify(eventMapper, never()).map(any());
         verify(repository, never()).save(any());
@@ -168,8 +181,8 @@ public class EventServiceTest {
                 true,
                 "http://event.com",
                 null,
-                BigDecimal.ZERO
-        );
+                BigDecimal.ZERO,
+        EventCategory.PARTY);
 
         when(repository.findById(eventId)).thenReturn(Optional.of(event));
         when(repository.save(event)).thenReturn(event);
@@ -198,8 +211,7 @@ public class EventServiceTest {
 
         AddressRequestDTO addressDTO = new AddressRequestDTO(
                 "Sao Paulo",
-                "SP"
-        );
+                "SP", null, null);
 
         EventRequestDTO data = new EventRequestDTO(
                 "Workshop Java",
@@ -208,8 +220,8 @@ public class EventServiceTest {
                 false,
                 "http://event.com",
                 addressDTO,
-                BigDecimal.ZERO
-        );
+                BigDecimal.ZERO,
+        EventCategory.PARTY);
 
         when(repository.findById(eventId)).thenReturn(Optional.of(event));
         when(repository.save(event)).thenReturn(event);
@@ -236,8 +248,7 @@ public class EventServiceTest {
 
         AddressRequestDTO addressDTO = new AddressRequestDTO(
                 "Sao Paulo",
-                "SP"
-        );
+                "SP", null, null);
 
         EventRequestDTO data = new EventRequestDTO(
                 "Workshop Java",
@@ -246,8 +257,8 @@ public class EventServiceTest {
                 false,
                 "http://event.com",
                 addressDTO,
-                BigDecimal.ZERO
-        );
+                BigDecimal.ZERO,
+        EventCategory.PARTY);
 
         Address mappedAddress = new Address();
         mappedAddress.setCity("Sao Paulo");
@@ -283,8 +294,8 @@ public class EventServiceTest {
                 true,
                 "http://event.com",
                 null,
-                BigDecimal.ZERO
-        );
+                BigDecimal.ZERO,
+        EventCategory.PARTY);
 
         assertThrows(EventFinishedException.class, () -> eventService.updateEvent(eventId, data));
         verify(eventMapper, never()).updateEventFromDTO(data, finishedEvent);
@@ -307,8 +318,8 @@ public class EventServiceTest {
                 false,
                 "http://event.com",
                 null,
-                BigDecimal.ZERO
-        );
+                BigDecimal.ZERO,
+        EventCategory.PARTY);
         assertThrows(BusinessException.class, () -> eventService.updateEvent(eventId, data));
         verify(eventMapper, never()).updateEventFromDTO(data, event);
         verify(repository, never()).save(any());
@@ -342,7 +353,7 @@ public class EventServiceTest {
     @Test
     void shouldThrowWhenUpdatingEventThatDoesNotExist() {
         UUID eventId = UUID.randomUUID();
-        EventRequestDTO data = new EventRequestDTO("Title", "Description", OffsetDateTime.now().plusDays(1), true, "http://event.com", null, BigDecimal.ZERO);
+        EventRequestDTO data = new EventRequestDTO("Title", "Description", OffsetDateTime.now().plusDays(1), true, "http://event.com", null, BigDecimal.ZERO,EventCategory.PARTY);
 
         assertThrows(BusinessException.class, () -> eventService.updateEvent(eventId, data));
         verify(eventMapper, never()).updateEventFromDTO(any(), any());

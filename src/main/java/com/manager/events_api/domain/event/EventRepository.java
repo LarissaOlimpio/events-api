@@ -11,6 +11,9 @@ import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import java.time.OffsetDateTime;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+import java.util.List;
 
 public interface EventRepository extends JpaRepository<Event, UUID>, JpaSpecificationExecutor<Event> {
 
@@ -25,4 +28,9 @@ public interface EventRepository extends JpaRepository<Event, UUID>, JpaSpecific
     Optional<Event> findById(UUID eventId);
 
     boolean existsByTitleAndDate(String title, OffsetDateTime date);
+    boolean existsBySlug(String slug);
+    @EntityGraph(attributePaths = {"address"})
+    Optional<Event> findBySlug(String slug);
+    @Query("select distinct a.city from Event e join e.address a where e.date >= :now and a.city is not null order by a.city")
+    List<String> findUpcomingCities(@Param("now") OffsetDateTime now);
 }

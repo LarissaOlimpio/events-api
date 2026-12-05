@@ -12,6 +12,9 @@ import org.springframework.stereotype.Service;
 
 import java.time.OffsetDateTime;
 import java.util.UUID;
+import java.text.Normalizer;
+import java.util.Locale;
+import java.security.SecureRandom;
 import com.manager.events_api.domain.user.User;
 import com.manager.events_api.domain.user.Role;
 import com.manager.events_api.domain.user.UserRepository;
@@ -20,6 +23,8 @@ import org.springframework.security.core.context.SecurityContextHolder;
 
 @Service
 public class EventService {
+    private static final SecureRandom RANDOM = new SecureRandom();
+    private static final String SLUG_CHARS = "abcdefghijklmnopqrstuvwxyz0123456789";
 
     private final EventRepository repository;
     private final EventMapper eventMapper;
@@ -39,6 +44,7 @@ public class EventService {
             throw new BusinessException("Address is required");
         }
         Event newEvent = eventMapper.map(data);
+        newEvent.setSlug(uniqueSlug(data.title()));
         User current = currentUser();
         if (current.getRole() == Role.VIEWER) throw new AccessDeniedException("Forbidden");
         newEvent.setOwner(current);
@@ -58,8 +64,27 @@ public class EventService {
     public EventDetailsDTO getEventDetails(UUID eventId) {
         Event event = this.repository.findById(eventId)
                 .orElseThrow(() -> new BusinessException("Event not found with the provided ID"));
-        return eventMapper.toDetailsDTO(event);
+        EventDetailsDTO details = eventMapper.toDetailsDTO(event);
+        return mayViewCoupons(event) ? details : new EventDetailsDTO(details.id(), details.title(), details.description(), details.eventUrl(), details.remote(), details.date(), details.address(), java.util.List.of(), details.price());
 
+    }
+
+    private boolean mayViewCoupons(Event event) {
+        User user = currentUser();
+        return user.getRole() == Role.ADMIN || (event.getOwner() != null && event.getOwner().getId().equals(user.getId()));
+    }
+
+    private String uniqueSlug(String title) {
+        String normalized = Normalizer.normalize(title, Normalizer.Form.NFD).replaceAll("\\p{M}+", "").toLowerCase(Locale.ROOT);
+        String base = normalized.replaceAll("[^a-z0-9]+", "-").replaceAll("^-|-$", "");
+        if (!repository.existsBySlug(base)) return base;
+        String candidate;
+        do {
+            StringBuilder suffix = new StringBuilder();
+            for (int i = 0; i < 5; i++) suffix.append(SLUG_CHARS.charAt(RANDOM.nextInt(SLUG_CHARS.length())));
+            candidate = base + "-" + suffix;
+        } while (repository.existsBySlug(candidate));
+        return candidate;
     }
 
     public void deleteEvent(UUID eventId) {

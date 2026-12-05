@@ -16,12 +16,13 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.time.OffsetDateTime;
 import java.util.Optional;
 import java.util.UUID;
+
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
+import static org.mockito.Mockito.anyInt;
 
 @ExtendWith(MockitoExtension.class)
 public class CouponServiceTest {
@@ -46,7 +47,7 @@ public class CouponServiceTest {
         User admin = new User();
         admin.setEmail("admin@example.com");
         admin.setRole(Role.ADMIN);
-        when(userRepository.findByEmail("admin@example.com")).thenReturn(Optional.of(admin));
+        lenient().when(userRepository.findByEmail("admin@example.com")).thenReturn(Optional.of(admin));
         SecurityContextHolder.getContext().setAuthentication(
                 new UsernamePasswordAuthenticationToken("admin@example.com", "password"));
     }
@@ -84,6 +85,35 @@ public class CouponServiceTest {
         assertThrows(BusinessException.class, () -> couponService.addCouponToEvent(eventId, data));
         verify(couponMapper, never()).map(any());
         verify(couponRepository, never()).save(any());
+    }
+
+    @Test
+    void couponListingRejectsNonOwnerAndAllowsOwner() {
+        UUID eventId = UUID.randomUUID();
+        User owner = mock(User.class);
+        when(owner.getId()).thenReturn(UUID.randomUUID());
+        when(owner.getRole()).thenReturn(Role.ORGANIZER);
+        User other = mock(User.class);
+        when(other.getId()).thenReturn(UUID.randomUUID());
+        when(other.getRole()).thenReturn(Role.ORGANIZER);
+        Event event = new Event();
+        event.setOwner(owner);
+        when(eventRepository.findById(eventId)).thenReturn(Optional.of(event));
+        SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken("other@example.com", "pw"));
+        when(userRepository.findByEmail("other@example.com")).thenReturn(Optional.of(other));
+        assertThrows(org.springframework.security.access.AccessDeniedException.class, () -> couponService.getAllCouponByEvent(eventId, 0, 10));
+        SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken("owner@example.com", "pw"));
+        when(userRepository.findByEmail("owner@example.com")).thenReturn(Optional.of(owner));
+        when(couponRepository.getAllCouponByEventId(eq(eventId), any())).thenReturn(new org.springframework.data.domain.PageImpl<>(java.util.List.of()));
+        assertNotNull(couponService.getAllCouponByEvent(eventId, 0, 10));
+        User viewer = mock(User.class);
+        when(viewer.getId()).thenReturn(UUID.randomUUID());
+        when(viewer.getRole()).thenReturn(Role.VIEWER);
+        SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken("viewer@example.com", "pw"));
+        when(userRepository.findByEmail("viewer@example.com")).thenReturn(Optional.of(viewer));
+        assertThrows(org.springframework.security.access.AccessDeniedException.class, () -> couponService.getAllCouponByEvent(eventId, 0, 10));
+        SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken("admin@example.com", "pw"));
+        assertNotNull(couponService.getAllCouponByEvent(eventId, 0, 10));
     }
 
     @Test

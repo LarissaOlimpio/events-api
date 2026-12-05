@@ -19,6 +19,11 @@ public class Event {
     private UUID id;
 
     private String title;
+    @Column(nullable = false, unique = true)
+    private String slug;
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    private EventCategory category;
     private String description;
     private String eventUrl;
     private Boolean remote;
@@ -44,6 +49,10 @@ public class Event {
     public String getTitle() {
         return title;
     }
+    public String getSlug() { return slug; }
+    public void setSlug(String slug) { this.slug = slug; }
+    public EventCategory getCategory() { return category; }
+    public void setCategory(EventCategory category) { this.category = category; }
 
     public void setTitle(String title) {
         this.title = title;

@@ -30,5 +30,6 @@ public record EventRequestDTO(
         String eventUrl,
 
         AddressRequestDTO address,
-        @NotNull @DecimalMin("0.00") BigDecimal price) {
+        @NotNull @DecimalMin("0.00") BigDecimal price,
+        @NotNull EventCategory category) {
 }

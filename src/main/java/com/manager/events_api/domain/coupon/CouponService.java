@@ -43,6 +43,8 @@ public class CouponService {
     }
 
     public Page<CouponResponseDTO> getAllCouponByEvent(UUID eventId, int page, int size) {
+        Event event = eventRepository.findById(eventId).orElseThrow(() -> new BusinessException("Event not found"));
+        authorize(event);
         Pageable pageable = PageRequest.of(page, size);
         Page<Coupon> CouponPage = this.couponRepository.getAllCouponByEventId(eventId, pageable);
         return CouponPage.map(couponMapper::toResponseDTO);

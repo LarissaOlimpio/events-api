@@ -5,6 +5,7 @@ import com.manager.events_api.domain.coupon.CouponMapper;
 import org.mapstruct.Mapper;
 import org.mapstruct.MappingConstants;
 import org.mapstruct.MappingTarget;
+import org.mapstruct.Mapping;
 
 @Mapper(
         componentModel = MappingConstants.ComponentModel.SPRING,
@@ -18,5 +19,6 @@ public interface EventMapper {
 
     EventDetailsDTO toDetailsDTO(Event event);
 
+    @Mapping(target = "slug", ignore = true)
     void updateEventFromDTO(EventRequestDTO dto, @MappingTarget Event event);
 }

@@ -14,6 +14,8 @@ public record EventResponseDTO(
         Boolean remote,
         OffsetDateTime date,
         AddressResponseDTO address,
-        BigDecimal price
+        BigDecimal price,
+        String slug,
+        EventCategory category
 ) {
 }

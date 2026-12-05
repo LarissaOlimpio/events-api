@@ -6,6 +6,8 @@ import com.manager.events_api.domain.coupon.CouponService;
 import com.manager.events_api.domain.event.EventController;
 import com.manager.events_api.domain.event.EventMapper;
 import com.manager.events_api.domain.event.EventService;
+import com.manager.events_api.domain.event.PublicEventController;
+import com.manager.events_api.domain.event.PublicEventQueryService;
 import com.manager.events_api.domain.user.Role;
 import com.manager.events_api.domain.user.User;
 import com.manager.events_api.domain.user.UserController;
@@ -34,9 +36,12 @@ import static org.hamcrest.Matchers.not;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.anyInt;
 
 @WebMvcTest(controllers = {AuthController.class, UserController.class,
-        EventController.class, CouponController.class})
+        EventController.class, CouponController.class, PublicEventController.class})
 @Import({SecurityConfig.class, TokenService.class})
 class RoleAuthorizationTest {
 
@@ -65,6 +70,8 @@ class RoleAuthorizationTest {
     EventMapper eventMapper;
     @MockitoBean
     CouponService couponService;
+    @MockitoBean
+    PublicEventQueryService publicEventQueryService;
     @MockitoBean
     CouponMapper couponMapper;
     @MockitoBean
@@ -171,5 +178,28 @@ class RoleAuthorizationTest {
     void writesWithoutTokenAre401() throws Exception {
         mockMvc.perform(post("/api/event").contentType(MediaType.APPLICATION_JSON).content("{}"))
                 .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void publicCatalogEndpointsWorkWithoutToken() throws Exception {
+        when(publicEventQueryService.list(any(), any(), any(), any(), anyInt(), anyInt()))
+                .thenReturn(new com.manager.events_api.domain.event.PageResponse<>(java.util.List.of(), 0, 8, 0, 0, true));
+        when(publicEventQueryService.cities()).thenReturn(java.util.List.of("Lisbon"));
+        when(publicEventQueryService.detail("a-slug")).thenReturn(new com.manager.events_api.domain.event.EventPublicDetailDTO(
+                UUID.fromString(ID), "a-slug", "Event", "Description", com.manager.events_api.domain.event.EventCategory.PARTY,
+                true, com.manager.events_api.domain.event.EventStatus.UPCOMING, java.time.OffsetDateTime.now().plusDays(1), null, 1250L, false));
+        mockMvc.perform(get("/api/public/events")).andExpect(status().isOk());
+        mockMvc.perform(get("/api/public/events/cities")).andExpect(status().isOk()).andExpect(jsonPath("$[0]").value("Lisbon"));
+        mockMvc.perform(get("/api/public/events/a-slug")).andExpect(status().isOk()).andExpect(jsonPath("$.slug").value("a-slug"));
+        when(publicEventQueryService.detail("missing")).thenThrow(new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.NOT_FOUND));
+        mockMvc.perform(get("/api/public/events/missing")).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void publicCatalogRejectsInvalidParameters() throws Exception {
+        mockMvc.perform(get("/api/public/events").param("category", "INVALID")).andExpect(status().isBadRequest());
+        when(publicEventQueryService.list(any(), any(), any(), any(), anyInt(), anyInt()))
+                .thenThrow(new com.manager.events_api.infra.exceptions.BusinessException("Invalid page or size"));
+        mockMvc.perform(get("/api/public/events").param("size", "51")).andExpect(status().isBadRequest());
     }
 }

@@ -15,6 +15,8 @@ public class Address {
 
     private String city;
     private String uf;
+    private String venueName;
+    private String addressLine;
 
     public UUID getId() {
         return id;
@@ -35,5 +37,9 @@ public class Address {
     public void setUf(String uf) {
         this.uf = uf;
     }
+    public String getVenueName() { return venueName; }
+    public void setVenueName(String venueName) { this.venueName = venueName; }
+    public String getAddressLine() { return addressLine; }
+    public void setAddressLine(String addressLine) { this.addressLine = addressLine; }
 
 }
