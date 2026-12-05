@@ -1,79 +1,93 @@
 ﻿# AGENTS.md
 
-## Visão geral
+## Overview
 
-API REST para gerenciamento de eventos, cupons, endereços e usuários. A aplicação segue uma organização por domínio, com
-camadas de controller, serviço e persistência; Flyway controla a evolução do banco.
+REST API (`events_api`) for managing events, coupons, addresses, users, and authentication. The application follows a
+domain-driven package structure with controller, service, specification, and persistence layers; Flyway manages
+PostgreSQL schema migrations.
 
-## Stack e versões
+## Tech Stack & Versions
 
-- Java: 21 declarado no projeto; o plugin Maven configura compilação com source/target 17.
-- Spring Boot: 4.0.5; Spring MVC, Spring Data JPA, Spring Security e Bean Validation.
-- Banco: PostgreSQL, driver JDBC da linha declarada pelo Spring Boot.
-- Migrações: Flyway, com suporte PostgreSQL.
-- MapStruct: 1.6.3. Build: Maven com wrapper incluído.
+- **Java:** 21 declared in the project (Maven compiler configured with `source/target` 17).
+- **Spring Boot:** 4.0.5 (Spring MVC, Spring Data JPA, Spring Security, Bean Validation).
+- **Database & Migrations:** PostgreSQL + Flyway (`V<n>__description.sql`).
+- **Mapping & Build:** MapStruct 1.6.3 (`componentModel = SPRING`), Maven Wrapper (`mvnw.cmd`).
 
-## Estrutura
+## Package Structure (`src/main/java/com/manager/events_api/`)
 
-- `src/main/java/com/manager/events_api/domain/event/`: eventos, filtros, DTOs, mapeamento e regras de eventos.
-- `src/main/java/com/manager/events_api/domain/coupon/`: cupons associados a eventos.
-- `src/main/java/com/manager/events_api/domain/user/`: usuários, papéis, DTOs e persistência.
-- `src/main/java/com/manager/events_api/domain/address/`: entidade, DTOs e mapeamento de endereços.
-- `src/main/java/com/manager/events_api/infra/security/`: autenticação e regras de autorização.
-- `src/main/java/com/manager/events_api/infra/exceptions/`: exceções e tratamento global.
-- `src/main/resources/db/migration/`: scripts SQL versionados pelo Flyway.
-- `src/test/java/`: testes unitários de serviços e teste de contexto.
+- `domain/event/`: entities (`Event`, `EventStatus`), `EventSpecifications`, DTOs (`EventResponseDTO`,
+  `EventDetailsDTO`), mappers, and `EventService`.
+- `domain/coupon/`: `Coupon` entity, DTOs, mappers, and `CouponService`.
+- `domain/user/`: entities (`User`, `Role`, `PasswordResetToken`), DTOs, `UserService`, and `PasswordResetService`.
+- `domain/address/`: `Address` entity, `AddressRequestDTO`, and mapping.
+- `infra/security/`: stateless JWT configuration, authentication filter, and `SecurityConfig`.
+- `infra/exceptions/`: `BusinessException` and `RestExceptionHandler`.
+- `src/main/resources/db/migration/`: versioned Flyway SQL migration scripts.
+- `src/test/java/`: unit tests (`*ServiceTest`) and integration tests (`JwtAuthenticationIntegrationTest`,
+  `RoleAuthorizationTest`).
 
-## Comandos
-
-No Windows, use o wrapper incluído:
+## Commands (Windows)
 
 - Build: `mvnw.cmd clean package`
-- Executar: `mvnw.cmd spring-boot:run`
-- Testar: `mvnw.cmd test`
+- Run: `mvnw.cmd spring-boot:run`
+- Test: `mvnw.cmd test`
 
-A aplicação depende de PostgreSQL configurado localmente. `src/main/resources/application.properties` existe localmente
-e não é versionado; arquivos `.env`, quando presentes no ambiente, também não devem ser versionados. Nunca copie seus
-valores para documentação ou logs.
+*Note:* `application.properties` and `.env` are local and untracked. Never read, copy, or expose values from these files
+in code, logs, or documentation.
 
-## Convenções observadas
+## Technical Conventions & Contracts
 
-- Pacotes e classes organizados por domínio; controllers expõem endpoints REST sob `/api/...`.
-- DTOs de entrada e resposta separam o contrato HTTP das entidades; records são usados em vários DTOs.
-- Regras de negócio ficam nos serviços; repositórios Spring Data JPA cuidam da persistência.
-- MapStruct usa `componentModel = SPRING` para mapear DTOs e entidades.
-- Validação declarativa usa Jakarta Validation; controllers aplicam `@Valid` aos corpos validados.
-- Exceções de negócio usam `BusinessException`; `RestExceptionHandler` converte essa exceção em resposta HTTP.
-- Migrações seguem o padrão Flyway `V<n>__descricao.sql`.
+- **Routes:** All controllers expose endpoints under `/api/...`.
+- **Data Boundary:** Controllers accept and return only DTOs (preferring Java `record` types) and apply `@Valid` to
+  request bodies. JPA entities are never exposed directly.
+- **Pagination:** Paginated endpoints accept `page` (default `0`) and `size` (default `10`) and return
+  `org.springframework.data.domain.Page<T>`.
+- **Error Handling:** `RestExceptionHandler` handles `BusinessException` and `AccessDeniedException` by returning the
+  corresponding HTTP status with a **plain text** (`String`) body, not a JSON object. `@Valid` validation errors
+  currently use Spring's default behavior (no custom handler).
+- **Pending Frontend Infrastructure:** The API does **not** yet include CORS configuration, Swagger/OpenAPI
+  documentation, or unauthenticated public endpoints for reading events.
 
-## Regras para a IA
+## Business & Security Rules
 
-- Preserve a organização por domínio e mantenha regras de negócio nos serviços.
-- Para mudanças de esquema, crie uma nova migração Flyway; não reescreva migrações já aplicadas.
-- Não leia, exponha ou registre valores de `application.properties`, `.env` ou outras credenciais.
-- Mantenha DTOs como fronteira da API e revise autorização ao adicionar ou alterar endpoints.
-- Não altere arquivos fora do escopo solicitado.
-- Se não conseguir executar testes, diga isso. Nunca afirme que passaram sem executar.
-- Respostas curtas: lista de arquivos alterados + 1 linha por arquivo.
--
+### Authentication & Users
 
-## Regras de negócio (segurança)
+- **Stateless JWT:** Login at `POST /api/auth/login` returns `{ "token": "..." }` (claims: `sub` with email, `role`,
+  `iat`, `exp`; default lifetime of 2 hours). No refresh token.
+- **Password Recovery:** `POST /api/auth/forgot-password` invalidates pending tokens, generates a secure random token (
+  32 URL-safe bytes), persists only its SHA-256 hash (`PasswordResetToken`, 30-minute default expiration), and sends the
+  reset link via `EmailSender` (logs the link in dev). `POST /api/auth/reset-password` validates and consumes the token.
+- **Roles (`Role`):** `ADMIN`, `ORGANIZER`, `VIEWER`.
+- **`UserService` Rules:**
+    - `POST /api/user` is public, enforces unique email and password ≥ 8 characters (BCrypt hash), and always assigns
+      `Role.VIEWER`.
+    - `PUT /api/user/me/password` requires an authenticated user, verifies `currentPassword`, and requires `newPassword`
+      to differ from the current one (≥ 8 characters).
+    - All other `/api/user/**` routes require `ADMIN`. `ADMIN` cannot change their own role via
+      `PATCH /api/user/{userId}/role`.
 
-- Cadastro público (POST /api/user) sempre cria Role.VIEWER; role nunca vem do request.
-- /api/user/** (exceto POST): só ADMIN.
-- Eventos/cupons: GET para autenticados; criar exige ADMIN ou ORGANIZER; alterar/excluir exige ADMIN ou ORGANIZER dono (
-  verificação de dono ainda NÃO implementada).
-- Autenticação JWT stateless; SecurityConfig já tem as regras de rota.
--
+### Events & Coupons
 
-## Decisões e estado atual
+- **Authorization:** Reading (`GET`) events and coupons requires authentication. Creating (`POST`) requires `ADMIN` or
+  `ORGANIZER`. Updating (`PUT`) and deleting (`DELETE`) require `ADMIN` or the event's **`owner` (`User`)**.
+- **`EventService` Rules:**
+    - Rejects events with duplicate title and date.
+    - In-person events (`remote = false`) require `address` (`city` and `uf`); remote events (`remote = true`)
+      discard/clear the address.
+    - Listing (`GET /api/event`) returns only current or upcoming events (`UPCOMING`), supporting optional filters via
+      `EventSpecifications` (`title`, `city`, `uf`, `startDate`, `endDate`).
+    - Finished events (`EventStatus.FINISHED`) cannot be updated or deleted.
+- **`CouponService` Rules:**
+    - Requires `discount` between `1` and `100`, `validFrom <= validUntil`, and `validUntil` not in the past.
 
-- Autenticação JWT stateless implementada: login em `POST /api/auth/login`; segredo vem de `api.security.token.secret` e
-  validade é configurada em horas, com padrão de 2 horas.
-- `POST /api/user` é público e cria usuários como `VIEWER`; rotas de usuário exigem `ADMIN`, leituras de eventos/cupons
-  exigem autenticação e escritas exigem `ADMIN` ou `ORGANIZER`.
-- O filtro JWT é inserido na cadeia Spring Security e não é registrado em duplicidade pelo servlet.
-- Testes `JwtAuthenticationIntegrationTest` e `RoleAuthorizationTest` passaram; não adicionar regras de propriedade sem
-  nova decisão.
-- `PATCH /api/user/{id}/role` permite ADMIN alterar papel com `UserRoleRequestDTO`; resposta usa `UserResponseDTO`.
-- ADMIN não pode alterar o próprio papel; testes de serviço e autorização foram atualizados.
+## AI Agent Rules (Codex)
+
+- Preserve the domain-driven architecture and keep all business logic inside service classes (`*Service`).
+- For database schema changes, always create a new Flyway migration (`V<n>__description.sql`); never modify existing
+  migrations.
+- When adding or modifying endpoints, always review `SecurityConfig` and ownership (`owner`) checks in the service
+  layer.
+- Update or add corresponding unit/integration tests whenever business or security rules change.
+- Do not modify files outside the requested scope.
+- If unable to run `mvnw.cmd test`, state it explicitly; never claim tests passed without running them.
+- **Response Format:** Be concise — list modified/created files + 1 line summarizing the changes per file.
