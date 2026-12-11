@@ -5,6 +5,9 @@ import com.manager.events_api.domain.event.EventCategory;
 import com.manager.events_api.domain.event.EventRepository;
 import com.manager.events_api.domain.event.EventRequestDTO;
 import com.manager.events_api.domain.event.EventService;
+import com.manager.events_api.domain.event.TicketBatch;
+import com.manager.events_api.domain.event.TicketBatchRepository;
+import com.manager.events_api.domain.event.PublicationStatus;
 import com.manager.events_api.domain.user.Role;
 import com.manager.events_api.domain.user.User;
 import com.manager.events_api.domain.user.UserRepository;
@@ -15,9 +18,9 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.OffsetDateTime;
+import java.math.BigDecimal;
 import java.util.List;
 import com.manager.events_api.domain.organization.Organization;
 import com.manager.events_api.domain.organization.OrganizationRepository;
@@ -34,15 +37,17 @@ public class DemoDataSeeder implements ApplicationRunner {
     private final EventService eventService;
     private final Clock clock;
     private final OrganizationRepository organizations;
+    private final TicketBatchRepository ticketBatches;
 
     public DemoDataSeeder(UserRepository users, EventRepository events, PasswordEncoder passwordEncoder,
-                          EventService eventService, Clock clock, OrganizationRepository organizations) {
+                          EventService eventService, Clock clock, OrganizationRepository organizations, TicketBatchRepository ticketBatches) {
         this.users = users;
         this.events = events;
         this.passwordEncoder = passwordEncoder;
         this.eventService = eventService;
         this.clock = clock;
         this.organizations = organizations;
+        this.ticketBatches = ticketBatches;
     }
 
     @Override
@@ -116,9 +121,22 @@ public class DemoDataSeeder implements ApplicationRunner {
         EventRequestDTO data = new EventRequestDTO(seed.title(),
                 "Uma experiência especial para celebrar a cultura, as ideias e os encontros do Brasil.",
                 date, seed.remote(), "https://example.com/eventos", address,
-                BigDecimal.valueOf(seed.price()), seed.category());
-        if (finished) eventService.createFinishedEvent(data, owner);
-        else eventService.createEvent(data, owner);
+                seed.category());
+        var event = finished ? eventService.createFinishedEvent(data, owner) : eventService.createEvent(data, owner);
+        event.setPublicationStatus(PublicationStatus.PUBLISHED);
+        events.save(event);
+        ticketBatches.saveAll(List.of(batch(event, "Lote 1", seed.price(), finished ? 0 : 100),
+                batch(event, "Lote 2", seed.price() + 25, finished ? 0 : 50)));
+    }
+
+    private TicketBatch batch(com.manager.events_api.domain.event.Event event, String name, int price, int available) {
+        TicketBatch batch = new TicketBatch();
+        batch.setEvent(event);
+        batch.setName(name);
+        batch.setPrice(BigDecimal.valueOf(price));
+        batch.setTotalQuantity(100);
+        batch.setAvailableQuantity(available);
+        return batch;
     }
 
     private record SeedEvent(String title, EventCategory category, String city, String uf, String venue,

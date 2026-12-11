@@ -5,4 +5,4 @@ import java.util.UUID;
 
 public record EventSummaryDTO(UUID id, String slug, String title, EventCategory category, boolean remote,
                               String city, String venueName, OffsetDateTime startsAt,
-                              long minPriceCents, boolean soldOut) { }
+                              Long minPriceCents, boolean soldOut) { }

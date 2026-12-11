@@ -30,8 +30,11 @@ public class Event {
     private String eventUrl;
     private Boolean remote;
     private OffsetDateTime date;
-    @Column(nullable = false, precision = 10, scale = 2)
+    @Column(precision = 10, scale = 2)
     private BigDecimal price;
+    @Enumerated(EnumType.STRING)
+    @Column(name = "publication_status", nullable = false)
+    private PublicationStatus publicationStatus = PublicationStatus.DRAFT;
     @OneToOne(cascade = CascadeType.ALL)
     @JoinColumn(name = "address_id", nullable = true)
     private Address address;
@@ -97,6 +100,8 @@ public class Event {
 
     public BigDecimal getPrice() { return price; }
     public void setPrice(BigDecimal price) { this.price = price; }
+    public PublicationStatus getPublicationStatus() { return publicationStatus; }
+    public void setPublicationStatus(PublicationStatus publicationStatus) { this.publicationStatus = publicationStatus; }
 
     public Address getAddress() {
         return address;

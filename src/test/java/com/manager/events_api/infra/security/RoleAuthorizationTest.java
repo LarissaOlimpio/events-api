@@ -188,7 +188,7 @@ class RoleAuthorizationTest {
         when(publicEventQueryService.cities()).thenReturn(java.util.List.of("Lisbon"));
         when(publicEventQueryService.detail("a-slug")).thenReturn(new com.manager.events_api.domain.event.EventPublicDetailDTO(
                 UUID.fromString(ID), "a-slug", "Event", "Description", com.manager.events_api.domain.event.EventCategory.PARTY,
-                true, com.manager.events_api.domain.event.EventStatus.UPCOMING, java.time.OffsetDateTime.now().plusDays(1), null, 1250L, false));
+                true, com.manager.events_api.domain.event.EventStatus.UPCOMING, java.time.OffsetDateTime.now().plusDays(1), null, 1250L, false, java.util.List.of()));
         mockMvc.perform(get("/api/public/events")).andExpect(status().isOk());
         mockMvc.perform(get("/api/public/events/cities")).andExpect(status().isOk()).andExpect(jsonPath("$[0]").value("Lisbon"));
         mockMvc.perform(get("/api/public/events/a-slug")).andExpect(status().isOk()).andExpect(jsonPath("$.slug").value("a-slug"));

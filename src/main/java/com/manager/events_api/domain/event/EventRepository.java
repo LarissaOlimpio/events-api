@@ -44,6 +44,6 @@ public interface EventRepository extends JpaRepository<Event, UUID>, JpaSpecific
     @EntityGraph(attributePaths = {"address"})
     Optional<Event> findBySlug(String slug);
 
-    @Query("select distinct a.city from Event e join e.address a where e.date >= :now and a.city is not null order by a.city")
+    @Query("select distinct a.city from Event e join e.address a where e.date >= :now and e.publicationStatus = com.manager.events_api.domain.event.PublicationStatus.PUBLISHED and a.city is not null order by a.city")
     List<String> findUpcomingCities(@Param("now") OffsetDateTime now);
 }
