@@ -16,6 +16,7 @@ public interface EventMapper {
     @Mapping(target = "organization", ignore = true)
     Event map(EventRequestDTO eventRequestDTO);
 
+    @Mapping(source = "organization.id", target = "organizationId")
     EventResponseDTO toResponseDTO(Event event);
 
     EventDetailsDTO toDetailsDTO(Event event);
