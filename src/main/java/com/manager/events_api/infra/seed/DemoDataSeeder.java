@@ -19,6 +19,9 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.util.List;
+import com.manager.events_api.domain.organization.Organization;
+import com.manager.events_api.domain.organization.OrganizationRepository;
+import com.manager.events_api.domain.organization.OrganizationStatus;
 
 @Component
 @ConditionalOnProperty(name = "app.seed.enabled", havingValue = "true", matchIfMissing = true)
@@ -30,21 +33,27 @@ public class DemoDataSeeder implements ApplicationRunner {
     private final PasswordEncoder passwordEncoder;
     private final EventService eventService;
     private final Clock clock;
+    private final OrganizationRepository organizations;
 
     public DemoDataSeeder(UserRepository users, EventRepository events, PasswordEncoder passwordEncoder,
-                          EventService eventService, Clock clock) {
+                          EventService eventService, Clock clock, OrganizationRepository organizations) {
         this.users = users;
         this.events = events;
         this.passwordEncoder = passwordEncoder;
         this.eventService = eventService;
         this.clock = clock;
+        this.organizations = organizations;
     }
 
     @Override
     @Transactional
     public void run(ApplicationArguments args) {
         ensureUser("Administração", "admin@example.com", Role.ADMIN);
+        Organization organization = organizations.findAll().stream().filter(o -> o.getName().equals("Demo Org")).findFirst()
+                .orElseGet(() -> organizations.save(new Organization("Demo Org", OrganizationStatus.APPROVED)));
         User organizer = ensureUser("Organizador de Eventos", "organizer@example.com", Role.ORGANIZER);
+        organizer.setOrganization(organization);
+        users.save(organizer);
         OffsetDateTime now = OffsetDateTime.now(clock);
 
         if (!events.existsByDateGreaterThanEqual(now)) {

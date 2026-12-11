@@ -13,6 +13,7 @@ import org.mapstruct.Mapping;
 )
 public interface EventMapper {
 
+    @Mapping(target = "organization", ignore = true)
     Event map(EventRequestDTO eventRequestDTO);
 
     EventResponseDTO toResponseDTO(Event event);
@@ -20,5 +21,6 @@ public interface EventMapper {
     EventDetailsDTO toDetailsDTO(Event event);
 
     @Mapping(target = "slug", ignore = true)
+    @Mapping(target = "organization", ignore = true)
     void updateEventFromDTO(EventRequestDTO dto, @MappingTarget Event event);
 }

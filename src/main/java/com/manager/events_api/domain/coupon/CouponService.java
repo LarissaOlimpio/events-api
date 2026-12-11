@@ -84,7 +84,7 @@ public class CouponService {
     private void authorize(Event event) {
         User user = userRepository.findByEmail(SecurityContextHolder.getContext().getAuthentication().getName())
                 .orElseThrow(() -> new AccessDeniedException("Forbidden"));
-        if (user.getRole() != Role.ADMIN && (event.getOwner() == null || !event.getOwner().getId().equals(user.getId())))
+        if (user.getRole() != Role.ADMIN && (user.getOrganization() == null || event.getOrganization() == null || !event.getOrganization().getId().equals(user.getOrganization().getId())))
             throw new AccessDeniedException("Forbidden");
     }
 

@@ -68,7 +68,7 @@ public class SecurityConfig {
                         .requestMatchers("/api/user/**").hasRole("ADMIN")
 
 
-                        .requestMatchers(HttpMethod.GET, "/api/event/**", "/api/coupon/**").authenticated()
+                        .requestMatchers(HttpMethod.GET, "/api/event/**", "/api/coupon/**").hasAnyRole("ADMIN", "ORGANIZER")
                         .requestMatchers("/swagger-ui/**", "/swagger-ui.html", "/v3/api-docs/**").permitAll()
 
                         .requestMatchers("/api/event/**", "/api/coupon/**").hasAnyRole("ADMIN", "ORGANIZER")

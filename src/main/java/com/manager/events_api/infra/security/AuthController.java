@@ -78,7 +78,7 @@ public class AuthController {
         return new AuthResponse(issued.token(), OffsetDateTime.ofInstant(issued.expiresAt(), ZoneOffset.UTC), userInfo(user));
     }
 
-    private UserInfo userInfo(User user) { return new UserInfo(user.getId(), user.getName(), user.getEmail(), user.getRole()); }
+    private UserInfo userInfo(User user) { return new UserInfo(user.getId(), user.getName(), user.getEmail(), user.getRole(), user.getOrganization() == null ? null : user.getOrganization().getId()); }
 
     public record LoginRequest(String email, String password) {}
     public record RegistrationRequest(
@@ -87,6 +87,6 @@ public class AuthController {
             @NotBlank(message = "Password is required") @Size(min = 8, max = 72, message = "Password must be between 8 and 72 characters") String password) {
         public RegistrationRequest { if (name != null) name = name.trim(); if (email != null) email = email.trim().toLowerCase(java.util.Locale.ROOT); }
     }
-    public record UserInfo(java.util.UUID id, String name, String email, Role role) {}
+    public record UserInfo(java.util.UUID id, String name, String email, Role role, java.util.UUID organizationId) {}
     public record AuthResponse(String token, OffsetDateTime expiresAt, UserInfo user) {}
 }

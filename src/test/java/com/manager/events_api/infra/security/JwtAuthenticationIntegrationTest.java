@@ -120,6 +120,7 @@ class JwtAuthenticationIntegrationTest {
 
     @Test
     void validTokenAllowsProtectedRoute() throws Exception {
+        user.setRole(Role.ORGANIZER);
         String token = loginAndGetToken();
 
         mockMvc.perform(get("/api/event").header("Authorization", "Bearer " + token))
@@ -214,6 +215,7 @@ class JwtAuthenticationIntegrationTest {
 
     @Test
     void unexpectedFailureReturnsSanitizedInternalError() throws Exception {
+        user.setRole(Role.ORGANIZER);
         when(eventService.getUpComingEvents(anyInt(), anyInt(), nullable(String.class), nullable(String.class),
                 nullable(String.class), nullable(java.time.OffsetDateTime.class), nullable(java.time.OffsetDateTime.class)))
                 .thenThrow(new IllegalStateException("private internal detail"));
@@ -243,6 +245,7 @@ class JwtAuthenticationIntegrationTest {
 
     @Test
     void manuallySignedValidTokenIsAccepted() throws Exception {
+        user.setRole(Role.ORGANIZER);
         String token = JWT.create()
                 .withSubject(user.getEmail())
                 .withExpiresAt(Instant.now().plusSeconds(3600))

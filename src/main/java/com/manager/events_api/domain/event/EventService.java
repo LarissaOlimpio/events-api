@@ -21,6 +21,8 @@ import com.manager.events_api.domain.user.Role;
 import com.manager.events_api.domain.user.UserRepository;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.context.SecurityContextHolder;
+import com.manager.events_api.domain.organization.Organization;
+import com.manager.events_api.domain.organization.OrganizationRepository;
 
 @Service
 public class EventService {
@@ -32,13 +34,15 @@ public class EventService {
     private final AddressMapper addressMapper;
     private final UserRepository userRepository;
     private final Clock clock;
+    private final OrganizationRepository organizationRepository;
 
-    public EventService(EventRepository repository, EventMapper eventMapper, AddressMapper addressMapper, UserRepository userRepository, Clock clock) {
+    public EventService(EventRepository repository, EventMapper eventMapper, AddressMapper addressMapper, UserRepository userRepository, Clock clock, OrganizationRepository organizationRepository) {
         this.repository = repository;
         this.eventMapper = eventMapper;
         this.addressMapper = addressMapper;
         this.userRepository = userRepository;
         this.clock = clock;
+        this.organizationRepository = organizationRepository;
     }
 
     public Event createEvent(EventRequestDTO data) {
@@ -64,7 +68,16 @@ public class EventService {
         Event newEvent = eventMapper.map(data);
         newEvent.setSlug(uniqueSlug(data.title()));
         if (owner.getRole() == Role.CUSTOMER) throw new AccessDeniedException("Forbidden");
+        Organization organization = owner.getOrganization();
+        if (owner.getRole() == Role.ADMIN) {
+            if (data.organizationId() == null) throw new BusinessException("organizationId is required");
+            organization = organizationRepository.findById(data.organizationId())
+                    .orElseThrow(() -> new BusinessException("Organization not found", org.springframework.http.HttpStatus.BAD_REQUEST, "ORGANIZATION_NOT_FOUND"));
+        } else if (organization == null) {
+            throw new BusinessException("Organizer has no organization", org.springframework.http.HttpStatus.FORBIDDEN, "ORGANIZATION_REQUIRED");
+        }
         newEvent.setOwner(owner);
+        newEvent.setOrganization(organization);
 
         if (newEvent.getRemote()) {
             newEvent.setAddress(null);
@@ -74,21 +87,24 @@ public class EventService {
 
     public Page<EventResponseDTO> getUpComingEvents(int page, int size, String title, String city, String uf, OffsetDateTime startDate, OffsetDateTime endDate) {
         Pageable pageable = PageRequest.of(page, size);
-        Specification<Event> spec = EventSpecifications.getEventsWithFilters(title, city, uf, startDate, endDate, clock);
+        User user = currentUser();
+        if (user.getRole() == Role.ORGANIZER && user.getOrganization() == null)
+            throw new BusinessException("Organizer has no organization", org.springframework.http.HttpStatus.FORBIDDEN, "ORGANIZATION_REQUIRED");
+        Specification<Event> spec = EventSpecifications.getEventsWithFilters(title, city, uf, startDate, endDate, clock,
+                user.getRole() == Role.ORGANIZER ? user.getOrganization().getId() : null);
         return repository.findAll(spec, pageable).map(eventMapper::toResponseDTO);
     }
 
     public EventDetailsDTO getEventDetails(UUID eventId) {
         Event event = this.repository.findById(eventId)
                 .orElseThrow(() -> new BusinessException("Event not found with the provided ID", org.springframework.http.HttpStatus.NOT_FOUND, "EVENT_NOT_FOUND"));
-        EventDetailsDTO details = eventMapper.toDetailsDTO(event);
-        return mayViewCoupons(event) ? details : new EventDetailsDTO(details.id(), details.title(), details.description(), details.eventUrl(), details.remote(), details.date(), details.address(), java.util.List.of(), details.price());
-
-    }
-
-    private boolean mayViewCoupons(Event event) {
         User user = currentUser();
-        return user.getRole() == Role.ADMIN || (event.getOwner() != null && event.getOwner().getId().equals(user.getId()));
+        if (user.getRole() == Role.ORGANIZER) authorizeOwnerOrAdmin(event);
+        EventDetailsDTO details = eventMapper.toDetailsDTO(event);
+        return user.getRole() == Role.ADMIN || user.getRole() == Role.ORGANIZER
+                ? details
+                : new EventDetailsDTO(details.id(), details.title(), details.description(), details.eventUrl(), details.remote(), details.date(), details.address(), java.util.List.of(), details.price());
+
     }
 
     private String uniqueSlug(String title) {
@@ -160,7 +176,7 @@ public class EventService {
 
     private void authorizeOwnerOrAdmin(Event event) {
         User user = currentUser();
-        if (user.getRole() != Role.ADMIN && (event.getOwner() == null || !event.getOwner().getId().equals(user.getId())))
+        if (user.getRole() != Role.ADMIN && (user.getOrganization() == null || event.getOrganization() == null || !event.getOrganization().getId().equals(user.getOrganization().getId())))
             throw new AccessDeniedException("Forbidden");
     }
 }

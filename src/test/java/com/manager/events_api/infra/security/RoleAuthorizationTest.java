@@ -150,10 +150,11 @@ class RoleAuthorizationTest {
     // ---------- /api/event e /api/coupon ----------
 
     @Test
-    void viewerCanReadButNotWrite() throws Exception {
+    void customerCannotReadEventsOrCouponsOrWrite() throws Exception {
         String auth = bearer(Role.CUSTOMER);
+        mockMvc.perform(get("/api/event").header("Authorization", auth)).andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/coupon/event/" + ID).header("Authorization", auth)).andExpect(status().isForbidden());
         for (String base : new String[]{"/api/event", "/api/coupon"}) {
-            mockMvc.perform(get(base).header("Authorization", auth)).andExpect(passedSecurity());
             mockMvc.perform(post(base).header("Authorization", auth)
                     .contentType(MediaType.APPLICATION_JSON).content("{}")).andExpect(status().isForbidden());
             mockMvc.perform(put(base + "/" + ID).header("Authorization", auth)

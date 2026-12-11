@@ -10,6 +10,7 @@ import java.time.Clock;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.UUID;
+import com.manager.events_api.domain.organization.Organization;
 
 @Entity
 @Table(name = "events")
@@ -39,6 +40,9 @@ public class Event {
     @ManyToOne
     @JoinColumn(name = "user_id")
     private User owner;
+    @ManyToOne(optional = false)
+    @JoinColumn(name = "organization_id", nullable = false)
+    private Organization organization;
 
     public Event() {
     }
@@ -117,4 +121,6 @@ public class Event {
     public void setOwner(User owner) {
         this.owner = owner;
     }
+    public Organization getOrganization() { return organization; }
+    public void setOrganization(Organization organization) { this.organization = organization; }
 }

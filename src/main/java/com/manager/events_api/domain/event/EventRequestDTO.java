@@ -4,6 +4,7 @@ import com.manager.events_api.domain.address.AddressRequestDTO;
 
 import java.time.OffsetDateTime;
 import java.math.BigDecimal;
+import java.util.UUID;
 
 import jakarta.validation.constraints.Future;
 import jakarta.validation.constraints.NotBlank;
@@ -31,5 +32,10 @@ public record EventRequestDTO(
 
         AddressRequestDTO address,
         @NotNull @DecimalMin("0.00") BigDecimal price,
-        @NotNull EventCategory category) {
+        @NotNull EventCategory category,
+        UUID organizationId) {
+    public EventRequestDTO(String title, String description, OffsetDateTime date, Boolean remote, String eventUrl,
+                           AddressRequestDTO address, BigDecimal price, EventCategory category) {
+        this(title, description, date, remote, eventUrl, address, price, category, null);
+    }
 }

@@ -20,6 +20,9 @@ import java.time.Clock;
 import java.math.BigDecimal;
 import java.util.Optional;
 import java.util.UUID;
+import com.manager.events_api.domain.organization.Organization;
+import com.manager.events_api.domain.organization.OrganizationRepository;
+import com.manager.events_api.domain.organization.OrganizationStatus;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 
@@ -28,6 +31,7 @@ import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
 public class EventServiceTest {
+    private static final UUID TEST_ORG_ID = UUID.randomUUID();
 
     @Mock
     private EventRepository repository;
@@ -41,17 +45,54 @@ public class EventServiceTest {
     @Mock
     private UserRepository userRepository;
 
+    @Mock
+    private OrganizationRepository organizationRepository;
+
     private EventService eventService;
 
     @BeforeEach
     void setUpAuthenticatedAdmin() {
-        eventService = new EventService(repository, eventMapper, addressMapper, userRepository, Clock.systemUTC());
+        eventService = new EventService(repository, eventMapper, addressMapper, userRepository, Clock.systemUTC(), organizationRepository);
         User admin = new User();
         admin.setEmail("admin@example.com");
         admin.setRole(Role.ADMIN);
+        lenient().when(organizationRepository.findById(TEST_ORG_ID)).thenReturn(Optional.of(new Organization("Test", OrganizationStatus.APPROVED)));
         lenient().when(userRepository.findByEmail("admin@example.com")).thenReturn(Optional.of(admin));
         SecurityContextHolder.getContext().setAuthentication(
                 new UsernamePasswordAuthenticationToken("admin@example.com", "password"));
+    }
+
+    @Test
+    void organizersAreAuthorizedByOrganizationForEventReadUpdateAndDelete() {
+        Organization orgA = mock(Organization.class);
+        Organization orgB = mock(Organization.class);
+        when(orgA.getId()).thenReturn(UUID.randomUUID());
+        when(orgB.getId()).thenReturn(UUID.randomUUID());
+        User organizerA = new User(); organizerA.setEmail("a@example.com"); organizerA.setRole(Role.ORGANIZER); organizerA.setOrganization(orgA);
+        User organizerSameOrg = new User(); organizerSameOrg.setEmail("same@example.com"); organizerSameOrg.setRole(Role.ORGANIZER); organizerSameOrg.setOrganization(orgB);
+        Event event = new Event(); event.setOrganization(orgB); event.setDate(OffsetDateTime.now().plusDays(2));
+        UUID eventId = UUID.randomUUID();
+        when(repository.findById(eventId)).thenReturn(Optional.of(event));
+        when(userRepository.findByEmail("a@example.com")).thenReturn(Optional.of(organizerA));
+        when(userRepository.findByEmail("same@example.com")).thenReturn(Optional.of(organizerSameOrg));
+
+        SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken("a@example.com", "pw"));
+        assertThrows(org.springframework.security.access.AccessDeniedException.class, () -> eventService.getEventDetails(eventId));
+        assertThrows(org.springframework.security.access.AccessDeniedException.class, () -> eventService.updateEvent(eventId, new EventRequestDTO("Title", "Description", OffsetDateTime.now().plusDays(3), true, "https://x", null, BigDecimal.ZERO, EventCategory.PARTY, TEST_ORG_ID)));
+        assertThrows(org.springframework.security.access.AccessDeniedException.class, () -> eventService.deleteEvent(eventId));
+
+        SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken("same@example.com", "pw"));
+        EventDetailsDTO details = new EventDetailsDTO(eventId, "Title", "Description", "https://x", true, event.getDate(), null, java.util.List.of(), BigDecimal.ZERO);
+        when(eventMapper.toDetailsDTO(event)).thenReturn(details);
+        assertEquals(details, eventService.getEventDetails(eventId));
+        EventRequestDTO update = new EventRequestDTO("Title", "Description", OffsetDateTime.now().plusDays(3), true, "https://x", null, BigDecimal.ZERO, EventCategory.PARTY, TEST_ORG_ID);
+        when(repository.save(event)).thenReturn(event);
+        assertEquals(event, eventService.updateEvent(eventId, update));
+        eventService.deleteEvent(eventId);
+        verify(repository).delete(event);
+
+        SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken("admin@example.com", "pw"));
+        assertEquals(details, eventService.getEventDetails(eventId));
     }
 
     @Test
@@ -64,7 +105,7 @@ public class EventServiceTest {
                 "http://event.com",
                 null,
                 BigDecimal.ZERO,
-        EventCategory.PARTY);
+        EventCategory.PARTY, TEST_ORG_ID);
         Event event = new Event();
         event.setRemote(true);
         when(eventMapper.map(data)).thenReturn(event);
@@ -83,7 +124,7 @@ public class EventServiceTest {
     @Test
     void slugRemovesAccentsAndPunctuationAndUsesCollisionSuffix() {
         EventRequestDTO data = new EventRequestDTO("Café: Rock & Roll!", "Description", OffsetDateTime.now().plusDays(5), true,
-                "http://event.com", null, BigDecimal.ZERO, EventCategory.PARTY);
+                "http://event.com", null, BigDecimal.ZERO, EventCategory.PARTY, TEST_ORG_ID);
         Event event = new Event(); event.setRemote(true);
         when(repository.existsByTitleAndDate(data.title(), data.date())).thenReturn(false);
         when(repository.existsBySlug("cafe-rock-roll")).thenReturn(true);
@@ -106,7 +147,7 @@ public class EventServiceTest {
                 "http://event.com",
                 addressDTO,
                 BigDecimal.ZERO,
-        EventCategory.PARTY);
+        EventCategory.PARTY, TEST_ORG_ID);
         Address address = new Address();
         address.setCity("Sao Paulo");
         address.setUf("SP");
@@ -137,7 +178,7 @@ public class EventServiceTest {
                 "http://event.com",
                 null,
                 BigDecimal.ZERO,
-        EventCategory.PARTY);
+        EventCategory.PARTY, TEST_ORG_ID);
         when(repository.existsByTitleAndDate(data.title(), data.date())).thenReturn(true);
 
         assertThrows(BusinessException.class, () -> eventService.createEvent(data));
@@ -155,7 +196,7 @@ public class EventServiceTest {
                 "http://event.com",
                 null,
                 BigDecimal.ZERO,
-        EventCategory.PARTY);
+        EventCategory.PARTY, TEST_ORG_ID);
         assertThrows(BusinessException.class, () -> eventService.createEvent(data));
         verify(eventMapper, never()).map(any());
         verify(repository, never()).save(any());
@@ -183,7 +224,7 @@ public class EventServiceTest {
                 "http://event.com",
                 null,
                 BigDecimal.ZERO,
-        EventCategory.PARTY);
+        EventCategory.PARTY, TEST_ORG_ID);
 
         when(repository.findById(eventId)).thenReturn(Optional.of(event));
         when(repository.save(event)).thenReturn(event);
@@ -222,7 +263,7 @@ public class EventServiceTest {
                 "http://event.com",
                 addressDTO,
                 BigDecimal.ZERO,
-        EventCategory.PARTY);
+        EventCategory.PARTY, TEST_ORG_ID);
 
         when(repository.findById(eventId)).thenReturn(Optional.of(event));
         when(repository.save(event)).thenReturn(event);
@@ -259,7 +300,7 @@ public class EventServiceTest {
                 "http://event.com",
                 addressDTO,
                 BigDecimal.ZERO,
-        EventCategory.PARTY);
+        EventCategory.PARTY, TEST_ORG_ID);
 
         Address mappedAddress = new Address();
         mappedAddress.setCity("Sao Paulo");
@@ -296,7 +337,7 @@ public class EventServiceTest {
                 "http://event.com",
                 null,
                 BigDecimal.ZERO,
-        EventCategory.PARTY);
+        EventCategory.PARTY, TEST_ORG_ID);
 
         assertThrows(EventFinishedException.class, () -> eventService.updateEvent(eventId, data));
         verify(eventMapper, never()).updateEventFromDTO(data, finishedEvent);
@@ -320,7 +361,7 @@ public class EventServiceTest {
                 "http://event.com",
                 null,
                 BigDecimal.ZERO,
-        EventCategory.PARTY);
+        EventCategory.PARTY, TEST_ORG_ID);
         assertThrows(BusinessException.class, () -> eventService.updateEvent(eventId, data));
         verify(eventMapper, never()).updateEventFromDTO(data, event);
         verify(repository, never()).save(any());
@@ -354,7 +395,7 @@ public class EventServiceTest {
     @Test
     void shouldThrowWhenUpdatingEventThatDoesNotExist() {
         UUID eventId = UUID.randomUUID();
-        EventRequestDTO data = new EventRequestDTO("Title", "Description", OffsetDateTime.now().plusDays(1), true, "http://event.com", null, BigDecimal.ZERO,EventCategory.PARTY);
+        EventRequestDTO data = new EventRequestDTO("Title", "Description", OffsetDateTime.now().plusDays(1), true, "http://event.com", null, BigDecimal.ZERO,EventCategory.PARTY, TEST_ORG_ID);
 
         assertThrows(BusinessException.class, () -> eventService.updateEvent(eventId, data));
         verify(eventMapper, never()).updateEventFromDTO(any(), any());
