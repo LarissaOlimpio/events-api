@@ -63,7 +63,7 @@ public class EventService {
         }
         Event newEvent = eventMapper.map(data);
         newEvent.setSlug(uniqueSlug(data.title()));
-        if (owner.getRole() == Role.VIEWER) throw new AccessDeniedException("Forbidden");
+        if (owner.getRole() == Role.CUSTOMER) throw new AccessDeniedException("Forbidden");
         newEvent.setOwner(owner);
 
         if (newEvent.getRemote()) {
@@ -80,7 +80,7 @@ public class EventService {
 
     public EventDetailsDTO getEventDetails(UUID eventId) {
         Event event = this.repository.findById(eventId)
-                .orElseThrow(() -> new BusinessException("Event not found with the provided ID"));
+                .orElseThrow(() -> new BusinessException("Event not found with the provided ID", org.springframework.http.HttpStatus.NOT_FOUND, "EVENT_NOT_FOUND"));
         EventDetailsDTO details = eventMapper.toDetailsDTO(event);
         return mayViewCoupons(event) ? details : new EventDetailsDTO(details.id(), details.title(), details.description(), details.eventUrl(), details.remote(), details.date(), details.address(), java.util.List.of(), details.price());
 
@@ -106,7 +106,7 @@ public class EventService {
 
     public void deleteEvent(UUID eventId) {
         Event event = repository.findById(eventId)
-                .orElseThrow(() -> new BusinessException("Event not found."));
+                .orElseThrow(() -> new BusinessException("Event not found.", org.springframework.http.HttpStatus.NOT_FOUND, "EVENT_NOT_FOUND"));
         authorizeOwnerOrAdmin(event);
         ensureEventIsEditable(event);
         this.repository.delete(event);
@@ -115,7 +115,7 @@ public class EventService {
     @Transactional
     public Event updateEvent(UUID eventId, EventRequestDTO data) {
         Event event = repository.findById(eventId)
-                .orElseThrow(() -> new BusinessException("Event not found."));
+                .orElseThrow(() -> new BusinessException("Event not found.", org.springframework.http.HttpStatus.NOT_FOUND, "EVENT_NOT_FOUND"));
         authorizeOwnerOrAdmin(event);
         ensureEventIsEditable(event);
         handleAddressUpdate(event, data);

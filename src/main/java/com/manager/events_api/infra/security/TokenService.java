@@ -32,17 +32,25 @@ public class TokenService {
     }
 
     public String generateToken(UserDetails user) {
+        return issueToken(user).token();
+    }
+
+    public IssuedToken issueToken(UserDetails user) {
         Instant issuedAt = Instant.now();
-        return JWT.create()
+        Instant expiresAt = issuedAt.plus(expiration);
+        String token = JWT.create()
                 .withSubject(user.getUsername())
                 .withClaim("role", user.getAuthorities().stream()
                         .findFirst()
                         .map(authority -> authority.getAuthority().replaceFirst("^ROLE_", ""))
                         .orElse(""))
                 .withIssuedAt(issuedAt)
-                .withExpiresAt(issuedAt.plus(expiration))
+                .withExpiresAt(expiresAt)
                 .sign(Algorithm.HMAC256(secret));
+        return new IssuedToken(token, expiresAt);
     }
+
+    public record IssuedToken(String token, Instant expiresAt) {}
 
     public String validateToken(String token) {
         if (token == null || token.isBlank()) {

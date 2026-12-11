@@ -8,12 +8,15 @@ import com.manager.events_api.domain.event.EventService;
 import com.manager.events_api.domain.user.Role;
 import com.manager.events_api.domain.user.User;
 import com.manager.events_api.domain.user.PasswordResetService;
+import com.manager.events_api.domain.user.UserService;
+import com.manager.events_api.infra.exceptions.BusinessException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -27,6 +30,7 @@ import java.util.UUID;
 
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.*;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -62,6 +66,9 @@ class JwtAuthenticationIntegrationTest {
     private PasswordResetService passwordResetService;
 
     @MockitoBean
+    private UserService userService;
+
+    @MockitoBean
     private EventService eventService;
 
     @MockitoBean
@@ -75,7 +82,7 @@ class JwtAuthenticationIntegrationTest {
         user.setName("Test User");
         user.setEmail("test@example.com");
         user.setPassword(passwordEncoder.encode("correct-password"));
-        user.setRole(Role.VIEWER);
+        user.setRole(Role.CUSTOMER);
 
         when(userDetailsService.loadUserByUsername(user.getEmail())).thenReturn(user);
         when(eventService.getUpComingEvents(anyInt(), anyInt(), nullable(String.class), nullable(String.class),
@@ -89,7 +96,10 @@ class JwtAuthenticationIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"email\":\"test@example.com\",\"password\":\"correct-password\"}"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.token").isNotEmpty());
+                .andExpect(jsonPath("$.token").isNotEmpty())
+                .andExpect(jsonPath("$.expiresAt").isNotEmpty())
+                .andExpect(jsonPath("$.user.email").value("test@example.com"))
+                .andExpect(jsonPath("$.user.role").value("CUSTOMER"));
     }
 
     @Test
@@ -97,13 +107,15 @@ class JwtAuthenticationIntegrationTest {
         mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"email\":\"test@example.com\",\"password\":\"wrong-password\"}"))
-                .andExpect(status().isUnauthorized());
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("INVALID_CREDENTIALS"));
     }
 
     @Test
     void protectedRouteWithoutTokenReturnsUnauthorized() throws Exception {
         mockMvc.perform(get("/api/event"))
-                .andExpect(status().isUnauthorized());
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
     }
 
     @Test
@@ -122,7 +134,92 @@ class JwtAuthenticationIntegrationTest {
                 .sign(Algorithm.HMAC256(SECRET));
 
         mockMvc.perform(get("/api/event").header("Authorization", "Bearer " + token))
-                .andExpect(status().isUnauthorized());
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+    }
+
+    @Test
+    void validTokenReturnsCurrentUser() throws Exception {
+        mockMvc.perform(get("/api/auth/me").header("Authorization", "Bearer " + loginAndGetToken()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.email").value("test@example.com"))
+                .andExpect(jsonPath("$.role").value("CUSTOMER"));
+    }
+
+    @Test
+    void registrationCreatesCustomerAndReturnsLoginBody() throws Exception {
+        when(userService.createUser(any())).thenReturn(user);
+        mockMvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\" Test User \",\"email\":\" TEST@EXAMPLE.COM \",\"password\":\"correct-password\"}"))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.token").isNotEmpty())
+                .andExpect(jsonPath("$.user.role").value("CUSTOMER"));
+        var requestCaptor = org.mockito.ArgumentCaptor.forClass(com.manager.events_api.domain.user.UserRequestDTO.class);
+        verify(userService).createUser(requestCaptor.capture());
+        org.junit.jupiter.api.Assertions.assertEquals("Test User", requestCaptor.getValue().name());
+        org.junit.jupiter.api.Assertions.assertEquals("test@example.com", requestCaptor.getValue().email());
+    }
+
+    @Test
+    void registrationValidationUsesProblemDetails() throws Exception {
+        mockMvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"x\",\"email\":\"bad\",\"password\":\"short\"}"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("VALIDATION_ERROR"))
+                .andExpect(jsonPath("$.errors.name").exists()).andExpect(jsonPath("$.errors.email").exists())
+                .andExpect(jsonPath("$.errors.password").exists());
+    }
+
+    @Test
+    void duplicateRegistrationReturnsConflictCode() throws Exception {
+        when(userService.createUser(any())).thenThrow(new BusinessException("An account with this email already exists", HttpStatus.CONFLICT, "EMAIL_ALREADY_EXISTS"));
+        mockMvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Test User\",\"email\":\"test@example.com\",\"password\":\"correct-password\"}"))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("EMAIL_ALREADY_EXISTS"));
+    }
+
+    @Test
+    void malformedRegistrationBodyReturnsProblemDetails() throws Exception {
+        mockMvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON).content("{"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("MALFORMED_REQUEST"));
+    }
+
+    @Test
+    void loginNormalizesEmail() throws Exception {
+        mockMvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\" TEST@EXAMPLE.COM \",\"password\":\"correct-password\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.user.email").value("test@example.com"));
+    }
+
+    @Test
+    void forgotPasswordResponseDoesNotRevealAccountExistence() throws Exception {
+        String known = mockMvc.perform(post("/api/auth/forgot-password").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"test@example.com\"}"))
+                .andExpect(status().isAccepted()).andReturn().getResponse().getContentAsString();
+        String unknown = mockMvc.perform(post("/api/auth/forgot-password").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"missing@example.com\"}"))
+                .andExpect(status().isAccepted()).andReturn().getResponse().getContentAsString();
+        org.junit.jupiter.api.Assertions.assertEquals(known, unknown);
+    }
+
+    @Test
+    void missingMeTokenReturnsProblemDetails() throws Exception {
+        mockMvc.perform(get("/api/auth/me")).andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+    }
+
+    @Test
+    void expiredMeTokenReturnsUnauthorizedProblemDetails() throws Exception {
+        String token = JWT.create().withSubject(user.getEmail()).withExpiresAt(Instant.now().minusSeconds(1)).sign(Algorithm.HMAC256(SECRET));
+        mockMvc.perform(get("/api/auth/me").header("Authorization", "Bearer " + token))
+                .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+    }
+
+    @Test
+    void unexpectedFailureReturnsSanitizedInternalError() throws Exception {
+        when(eventService.getUpComingEvents(anyInt(), anyInt(), nullable(String.class), nullable(String.class),
+                nullable(String.class), nullable(java.time.OffsetDateTime.class), nullable(java.time.OffsetDateTime.class)))
+                .thenThrow(new IllegalStateException("private internal detail"));
+        mockMvc.perform(get("/api/event").header("Authorization", "Bearer " + loginAndGetToken()))
+                .andExpect(status().isInternalServerError()).andExpect(jsonPath("$.code").value("INTERNAL_ERROR"))
+                .andExpect(jsonPath("$.detail").value("Internal server error"));
     }
 
     @Test

@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.util.UriComponentsBuilder;
 
 import java.util.UUID;
+import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 
 @RestController
 @RequestMapping("/api/user")
@@ -25,6 +26,7 @@ public class UserController {
     }
 
     @PostMapping
+    @SecurityRequirements
     public ResponseEntity<UserResponseDTO> create(@RequestBody @Valid UserRequestDTO data, UriComponentsBuilder uriBuilder) {
         User newUser = this.userService.createUser(data);
         UserResponseDTO response = userMapper.toUserResponseDTO(newUser);

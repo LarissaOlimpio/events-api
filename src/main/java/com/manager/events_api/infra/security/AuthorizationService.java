@@ -21,7 +21,7 @@ public class AuthorizationService implements UserDetailsService {
     public UserDetails loadUserByUsername(String username)
             throws UsernameNotFoundException {
 
-        return repository.findByEmail(username)
+        return repository.findByEmailIgnoreCase(username.trim())
                 .orElseThrow(
                         () -> new UsernameNotFoundException("User not found")
                 );

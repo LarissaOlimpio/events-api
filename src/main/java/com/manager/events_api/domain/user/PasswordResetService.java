@@ -32,7 +32,7 @@ public class PasswordResetService {
                                 PasswordEncoder passwordEncoder,
                                 EmailSender emailSender,
                                 @Value("${app.password-reset.expiration-minutes:30}") long expirationMinutes,
-                                @Value("${app.frontend-url:http://localhost:3000}") String frontendUrl) {
+                                @Value("${app.frontend-url:http://localhost:5173}") String frontendUrl) {
         this.userRepository = userRepository;
         this.tokenRepository = tokenRepository;
         this.passwordEncoder = passwordEncoder;
@@ -43,7 +43,7 @@ public class PasswordResetService {
 
     @Transactional
     public void forgotPassword(ForgotPasswordRequestDTO request) {
-        userRepository.findByEmail(request.email()).ifPresent(user -> {
+        userRepository.findByEmailIgnoreCase(UserService.normalizeEmail(request.email())).ifPresent(user -> {
             LocalDateTime now = LocalDateTime.now();
             tokenRepository.invalidatePendingForUser(user.getId(), now);
             byte[] bytes = new byte[32];
@@ -71,7 +71,7 @@ public class PasswordResetService {
     }
 
     private BusinessException invalidToken() {
-        return new BusinessException(INVALID_TOKEN_MESSAGE);
+        return new BusinessException(INVALID_TOKEN_MESSAGE, org.springframework.http.HttpStatus.BAD_REQUEST, "INVALID_TOKEN");
     }
 
     private String hashToken(String token) {

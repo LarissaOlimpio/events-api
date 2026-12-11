@@ -34,20 +34,21 @@ class PasswordResetServiceTest {
     @BeforeEach
     void setUp() {
         service = new PasswordResetService(userRepository, tokenRepository, passwordEncoder, emailSender,
-                30, "http://localhost:3000");
+                30, "http://localhost:5173");
     }
 
     @Test
     void forgotPasswordStoresOnlyHashAndSendsLinkForExistingEmail() throws Exception {
         User user = user();
-        when(userRepository.findByEmail(user.getEmail())).thenReturn(Optional.of(user));
+        when(userRepository.findByEmailIgnoreCase(user.getEmail())).thenReturn(Optional.of(user));
 
-        service.forgotPassword(new ForgotPasswordRequestDTO(user.getEmail()));
+        service.forgotPassword(new ForgotPasswordRequestDTO("  " + user.getEmail().toUpperCase() + "  "));
 
         ArgumentCaptor<PasswordResetToken> tokenCaptor = ArgumentCaptor.forClass(PasswordResetToken.class);
         verify(tokenRepository).save(tokenCaptor.capture());
         ArgumentCaptor<String> bodyCaptor = ArgumentCaptor.forClass(String.class);
         verify(emailSender).send(eq(user.getEmail()), anyString(), bodyCaptor.capture());
+        assertTrue(bodyCaptor.getValue().startsWith("http://localhost:5173/reset-password?token="));
         String hash = tokenCaptor.getValue().getTokenHash();
         assertEquals(64, hash.length());
         String rawToken = bodyCaptor.getValue().split("token=")[1];
@@ -58,7 +59,7 @@ class PasswordResetServiceTest {
 
     @Test
     void forgotPasswordDoesNothingForUnknownEmail() {
-        when(userRepository.findByEmail("missing@example.com")).thenReturn(Optional.empty());
+        when(userRepository.findByEmailIgnoreCase("missing@example.com")).thenReturn(Optional.empty());
 
         service.forgotPassword(new ForgotPasswordRequestDTO("missing@example.com"));
 
@@ -119,7 +120,7 @@ class PasswordResetServiceTest {
         ReflectionTestUtils.setField(user, "id", UUID.randomUUID());
         user.setEmail("user@example.com");
         user.setPassword("old-hash");
-        user.setRole(Role.VIEWER);
+        user.setRole(Role.CUSTOMER);
         return user;
     }
 

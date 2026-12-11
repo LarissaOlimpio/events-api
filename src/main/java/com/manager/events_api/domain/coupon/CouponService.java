@@ -32,7 +32,7 @@ public class CouponService {
     }
 
     public Coupon addCouponToEvent(UUID eventId, CouponRequestDTO data) {
-        Event event = eventRepository.findById(eventId).orElseThrow(() -> new BusinessException("Event not found"));
+        Event event = eventRepository.findById(eventId).orElseThrow(() -> new BusinessException("Event not found", org.springframework.http.HttpStatus.NOT_FOUND, "EVENT_NOT_FOUND"));
         authorize(event);
         validateDiscount(data.discount());
         validCouponDates(data.validFrom(), data.validUntil());
@@ -43,7 +43,7 @@ public class CouponService {
     }
 
     public Page<CouponResponseDTO> getAllCouponByEvent(UUID eventId, int page, int size) {
-        Event event = eventRepository.findById(eventId).orElseThrow(() -> new BusinessException("Event not found"));
+        Event event = eventRepository.findById(eventId).orElseThrow(() -> new BusinessException("Event not found", org.springframework.http.HttpStatus.NOT_FOUND, "EVENT_NOT_FOUND"));
         authorize(event);
         Pageable pageable = PageRequest.of(page, size);
         Page<Coupon> CouponPage = this.couponRepository.getAllCouponByEventId(eventId, pageable);
@@ -53,7 +53,7 @@ public class CouponService {
     @Transactional
     public Coupon updateCoupon(UUID couponId, CouponRequestDTO data) {
         Coupon coupon = couponRepository.findById(couponId)
-                .orElseThrow(() -> new BusinessException("Coupon not found."));
+                .orElseThrow(() -> new BusinessException("Coupon not found.", org.springframework.http.HttpStatus.NOT_FOUND, "COUPON_NOT_FOUND"));
         authorize(coupon.getEvent());
         validateDiscount(data.discount());
         validCouponDates(data.validFrom(), data.validUntil());
@@ -63,7 +63,7 @@ public class CouponService {
 
     public void deleteCoupon(UUID couponId) {
         Coupon coupon = couponRepository.findById(couponId)
-                .orElseThrow(() -> new BusinessException("Coupon not found."));
+                .orElseThrow(() -> new BusinessException("Coupon not found.", org.springframework.http.HttpStatus.NOT_FOUND, "COUPON_NOT_FOUND"));
         authorize(coupon.getEvent());
         couponRepository.delete(coupon);
     }

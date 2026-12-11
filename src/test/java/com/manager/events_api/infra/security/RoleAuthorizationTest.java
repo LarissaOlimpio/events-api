@@ -125,9 +125,9 @@ class RoleAuthorizationTest {
 
     @Test
     void userRoutesForbiddenForViewerAndOrganizer() throws Exception {
-        for (Role role : new Role[]{Role.VIEWER, Role.ORGANIZER}) {
+        for (Role role : new Role[]{Role.CUSTOMER, Role.ORGANIZER}) {
             String auth = bearer(role);
-            mockMvc.perform(get("/api/user").header("Authorization", auth)).andExpect(status().isForbidden());
+            mockMvc.perform(get("/api/user").header("Authorization", auth)).andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("FORBIDDEN"));
             mockMvc.perform(put("/api/user/" + ID).header("Authorization", auth)
                     .contentType(MediaType.APPLICATION_JSON).content("{}")).andExpect(status().isForbidden());
             mockMvc.perform(delete("/api/user/" + ID).header("Authorization", auth)).andExpect(status().isForbidden());
@@ -151,7 +151,7 @@ class RoleAuthorizationTest {
 
     @Test
     void viewerCanReadButNotWrite() throws Exception {
-        String auth = bearer(Role.VIEWER);
+        String auth = bearer(Role.CUSTOMER);
         for (String base : new String[]{"/api/event", "/api/coupon"}) {
             mockMvc.perform(get(base).header("Authorization", auth)).andExpect(passedSecurity());
             mockMvc.perform(post(base).header("Authorization", auth)

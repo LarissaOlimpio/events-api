@@ -108,7 +108,7 @@ public class CouponServiceTest {
         assertNotNull(couponService.getAllCouponByEvent(eventId, 0, 10));
         User viewer = mock(User.class);
         when(viewer.getId()).thenReturn(UUID.randomUUID());
-        when(viewer.getRole()).thenReturn(Role.VIEWER);
+        when(viewer.getRole()).thenReturn(Role.CUSTOMER);
         SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken("viewer@example.com", "pw"));
         when(userRepository.findByEmail("viewer@example.com")).thenReturn(Optional.of(viewer));
         assertThrows(org.springframework.security.access.AccessDeniedException.class, () -> couponService.getAllCouponByEvent(eventId, 0, 10));

@@ -43,23 +43,23 @@ class UserServiceTest {
     @Test
     void shouldAlwaysSaveNewUserAsViewer() {
         UserRequestDTO request = new UserRequestDTO("Test User", "test@example.com", "password123");
-        when(userRepository.existsByEmail(request.email())).thenReturn(false);
+        when(userRepository.existsByEmailIgnoreCase(request.email())).thenReturn(false);
         when(passwordEncoder.encode(request.password())).thenReturn("encoded-password");
 
         userService.createUser(request);
 
         ArgumentCaptor<User> userCaptor = ArgumentCaptor.forClass(User.class);
         verify(userRepository).save(userCaptor.capture());
-        assertEquals(Role.VIEWER, userCaptor.getValue().getRole());
+        assertEquals(Role.CUSTOMER, userCaptor.getValue().getRole());
         assertEquals("encoded-password", userCaptor.getValue().getPassword());
-        verify(userRepository).existsByEmail(request.email());
+        verify(userRepository).existsByEmailIgnoreCase(request.email());
         verify(passwordEncoder).encode(request.password());
     }
 
     @Test
     void shouldRejectDuplicateEmailWithoutEncodingOrSaving() {
         UserRequestDTO request = new UserRequestDTO("Test User", "test@example.com", "password123");
-        when(userRepository.existsByEmail(request.email())).thenReturn(true);
+        when(userRepository.existsByEmailIgnoreCase(request.email())).thenReturn(true);
 
         assertThrows(BusinessException.class, () -> userService.createUser(request));
 
@@ -70,7 +70,7 @@ class UserServiceTest {
     @Test
     void shouldAllowUserToUpdateOwnData() {
         UUID id = UUID.randomUUID();
-        User user = userWithId(id, Role.VIEWER);
+        User user = userWithId(id, Role.CUSTOMER);
         UserUpdateRequestDTO dto = new UserUpdateRequestDTO("teste", "test@example.com");
         when(userRepository.findById(id)).thenReturn(Optional.of(user));
         when(userRepository.save(user)).thenReturn(user);
@@ -85,7 +85,7 @@ class UserServiceTest {
     @Test
     void shouldAllowAdminToUpdateAnotherUser() {
         UUID targetId = UUID.randomUUID();
-        User target = userWithId(targetId, Role.VIEWER);
+        User target = userWithId(targetId, Role.CUSTOMER);
         User admin = userWithId(UUID.randomUUID(), Role.ADMIN);
         UserUpdateRequestDTO dto = new UserUpdateRequestDTO("teste", "test@example.com");
         when(userRepository.findById(targetId)).thenReturn(Optional.of(target));
@@ -128,7 +128,7 @@ class UserServiceTest {
     @Test
     void shouldUpdateUserRole() {
         UUID id = UUID.randomUUID();
-        User target = userWithId(id, Role.VIEWER);
+        User target = userWithId(id, Role.CUSTOMER);
         User currentUser = userWithId(UUID.randomUUID(), Role.ADMIN);
         when(userRepository.findById(id)).thenReturn(Optional.of(target));
         when(userRepository.save(target)).thenReturn(target);
@@ -157,14 +157,14 @@ class UserServiceTest {
         User currentUser = userWithId(id, Role.ADMIN);
 
         assertThrows(BusinessException.class,
-                () -> userService.updateRole(id, Role.VIEWER, currentUser));
+                () -> userService.updateRole(id, Role.CUSTOMER, currentUser));
 
         verify(userRepository, never()).save(any(User.class));
     }
 
     @Test
     void shouldChangePasswordAndSaveNewHash() {
-        User currentUser = userWithId(UUID.randomUUID(), Role.VIEWER);
+        User currentUser = userWithId(UUID.randomUUID(), Role.CUSTOMER);
         currentUser.setPassword("old-hash");
         ChangePasswordRequestDTO request = new ChangePasswordRequestDTO("old-password", "new-password");
         when(passwordEncoder.matches("old-password", "old-hash")).thenReturn(true);
@@ -181,7 +181,7 @@ class UserServiceTest {
 
     @Test
     void shouldRejectPasswordChangeWhenCurrentPasswordIsWrong() {
-        User currentUser = userWithId(UUID.randomUUID(), Role.VIEWER);
+        User currentUser = userWithId(UUID.randomUUID(), Role.CUSTOMER);
         currentUser.setPassword("old-hash");
         ChangePasswordRequestDTO request = new ChangePasswordRequestDTO("wrong-password", "new-password");
         when(passwordEncoder.matches("wrong-password", "old-hash")).thenReturn(false);
@@ -194,7 +194,7 @@ class UserServiceTest {
 
     @Test
     void shouldRejectPasswordChangeWhenNewPasswordMatchesCurrentPassword() {
-        User currentUser = userWithId(UUID.randomUUID(), Role.VIEWER);
+        User currentUser = userWithId(UUID.randomUUID(), Role.CUSTOMER);
         currentUser.setPassword("old-hash");
         ChangePasswordRequestDTO request = new ChangePasswordRequestDTO("old-password", "same-password");
         when(passwordEncoder.matches("old-password", "old-hash")).thenReturn(true);

@@ -11,6 +11,7 @@ import org.springframework.stereotype.Service;
 import java.util.UUID;
 
 import static com.manager.events_api.domain.user.Role.ADMIN;
+import org.springframework.http.HttpStatus;
 
 @Service
 public class UserService {
@@ -26,24 +27,27 @@ public class UserService {
     }
 
     public User createUser(UserRequestDTO data) {
-        ensureEmailIsAvailable(data.email());
+        String email = normalizeEmail(data.email());
+        ensureEmailIsAvailable(email);
 
         User newUser = new User();
-        newUser.setName(data.name());
-        newUser.setEmail(data.email());
+        newUser.setName(data.name().trim());
+        newUser.setEmail(email);
         newUser.setPassword(passwordEncoder.encode(data.password()));
-        newUser.setRole(Role.VIEWER);
+        newUser.setRole(Role.CUSTOMER);
 
         return userRepository.save(newUser);
     }
 
     private void ensureEmailIsAvailable(String data) {
-        boolean exists = userRepository.existsByEmail(data);
+        boolean exists = userRepository.existsByEmailIgnoreCase(data);
         if (exists) {
-            throw new BusinessException("User with email " + data + " already exists");
+            throw new BusinessException("An account with this email already exists", HttpStatus.CONFLICT, "EMAIL_ALREADY_EXISTS");
         }
 
     }
+
+    public static String normalizeEmail(String email) { return email == null ? null : email.trim().toLowerCase(java.util.Locale.ROOT); }
 
     public Page<UserResponseDTO> findUsers(String name, Pageable pageable) {
         Page<User> users;
@@ -64,7 +68,7 @@ public class UserService {
                     "You do not have permission to update this user");
         }
         User user = userRepository.findById(userId)
-                .orElseThrow(() -> new BusinessException("User with id " + userId + " not found"));
+                .orElseThrow(() -> new BusinessException("User not found", HttpStatus.NOT_FOUND, "USER_NOT_FOUND"));
         ensureEmailIsAvailableInUpdate(data.email(), userId);
         userMapper.updateUserFromDTO(data, user);
         return userRepository.save(user);
@@ -76,7 +80,7 @@ public class UserService {
             throw new BusinessException("Only administrators can change user roles");
         }
         User user = userRepository.findById(id)
-                .orElseThrow(() -> new BusinessException("User with id " + id + " not found"));
+                .orElseThrow(() -> new BusinessException("User not found", HttpStatus.NOT_FOUND, "USER_NOT_FOUND"));
         if (id.equals(currentUser.getId())) {
             throw new BusinessException("Admin cannot change their own role");
         }
@@ -97,15 +101,15 @@ public class UserService {
     }
 
     private void ensureEmailIsAvailableInUpdate(String email, UUID userId) {
-        boolean exists = userRepository.existsByEmailAndIdNot(email, userId);
+        boolean exists = userRepository.findByEmailIgnoreCase(normalizeEmail(email)).filter(user -> !user.getId().equals(userId)).isPresent();
         if (exists) {
-            throw new BusinessException("User with email " + email + " already exists");
+            throw new BusinessException("An account with this email already exists", HttpStatus.CONFLICT, "EMAIL_ALREADY_EXISTS");
         }
     }
 
     public void deleteUser(UUID userId) {
         User user = userRepository.findById(userId)
-                .orElseThrow(() -> new BusinessException("User with id " + userId + " not found"));
+                .orElseThrow(() -> new BusinessException("User not found", HttpStatus.NOT_FOUND, "USER_NOT_FOUND"));
         userRepository.delete(user);
     }
 }
