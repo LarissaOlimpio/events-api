@@ -56,6 +56,8 @@ public class CouponServiceTest {
     @Test
     void shouldAddCouponSuccessfullyWhenDatesAreValid() {
         Event event = new Event();
+        Organization eventOrganization = organization();
+        event.setOrganization(eventOrganization);
         UUID eventId = UUID.randomUUID();
 
         when(eventRepository.findById(eventId)).thenReturn(Optional.of(event));
@@ -64,7 +66,8 @@ public class CouponServiceTest {
                 "SUMMER10",
                 OffsetDateTime.now(),
                 OffsetDateTime.now().plusDays(1),
-                20
+                20,
+                null
         );
 
         Coupon mappedCoupon = new Coupon();
@@ -74,14 +77,37 @@ public class CouponServiceTest {
 
         assertSame(mappedCoupon, result);
         assertSame(event, mappedCoupon.getEvent());
+        assertSame(eventOrganization, mappedCoupon.getOrganization());
         verify(couponMapper).map(couponRequestDTO);
         verify(couponRepository).save(mappedCoupon);
     }
 
     @Test
+    void duplicateCodeIsRejectedWithinOrganizationButAllowedAcrossOrganizations() {
+        Organization firstOrganization = organization();
+        Organization secondOrganization = organization();
+        UUID firstEventId = UUID.randomUUID();
+        UUID secondEventId = UUID.randomUUID();
+        Event firstEvent = new Event(); firstEvent.setOrganization(firstOrganization);
+        Event secondEvent = new Event(); secondEvent.setOrganization(secondOrganization);
+        when(eventRepository.findById(firstEventId)).thenReturn(Optional.of(firstEvent));
+        when(eventRepository.findById(secondEventId)).thenReturn(Optional.of(secondEvent));
+        when(couponRepository.existsByOrganizationIdAndCodeIgnoreCase(firstOrganization.getId(), "SUMMER10")).thenReturn(true);
+        CouponRequestDTO first = new CouponRequestDTO("SUMMER10", OffsetDateTime.now(), OffsetDateTime.now().plusDays(1), 20, null);
+        assertThrows(BusinessException.class, () -> couponService.addCouponToEvent(firstEventId, first));
+
+        CouponRequestDTO second = new CouponRequestDTO("summer10", OffsetDateTime.now(), OffsetDateTime.now().plusDays(1), 20, null);
+        Coupon mapped = new Coupon();
+        when(couponMapper.map(second)).thenReturn(mapped);
+        when(couponRepository.save(mapped)).thenReturn(mapped);
+        assertSame(mapped, couponService.addCouponToEvent(secondEventId, second));
+        assertSame(secondOrganization, mapped.getOrganization());
+    }
+
+    @Test
     void shouldThrowWhenEventDoesNotExist() {
         UUID eventId = UUID.randomUUID();
-        CouponRequestDTO data = new CouponRequestDTO("SUMMER10", OffsetDateTime.now(), OffsetDateTime.now().plusDays(1), 20);
+        CouponRequestDTO data = new CouponRequestDTO("SUMMER10", OffsetDateTime.now(), OffsetDateTime.now().plusDays(1), 20, null);
 
         assertThrows(BusinessException.class, () -> couponService.addCouponToEvent(eventId, data));
         verify(couponMapper, never()).map(any());
@@ -133,12 +159,25 @@ public class CouponServiceTest {
                 "SUMMER10",
                 OffsetDateTime.now().plusDays(1),
                 OffsetDateTime.now(),
-                20
+                20,
+                null
         );
 
         assertThrows(BusinessException.class, () -> couponService.addCouponToEvent(eventId, coupon));
         verify(couponRepository, never()).save(any());
 
+    }
+
+    @Test
+    void rejectsCouponWhenValidUntilEqualsValidFrom() {
+        Event event = new Event();
+        UUID eventId = UUID.randomUUID();
+        when(eventRepository.findById(eventId)).thenReturn(Optional.of(event));
+        OffsetDateTime sameTime = OffsetDateTime.now().plusDays(1);
+        CouponRequestDTO coupon = new CouponRequestDTO("SAME", sameTime, sameTime, 20, null);
+
+        assertThrows(BusinessException.class, () -> couponService.addCouponToEvent(eventId, coupon));
+        verify(couponRepository, never()).save(any());
     }
 
     @Test
@@ -152,7 +191,8 @@ public class CouponServiceTest {
                 "SUMMER10",
                 OffsetDateTime.now(),
                 OffsetDateTime.now().minusDays(3),
-                20
+                20,
+                null
         );
 
         assertThrows(BusinessException.class, () -> couponService.addCouponToEvent(eventId, coupon));
@@ -162,6 +202,7 @@ public class CouponServiceTest {
     @Test
     void shouldUpdateCouponSuccessfullyWhenDatesAreValid() {
         Coupon existingCoupon = new Coupon();
+        existingCoupon.setOrganization(organization());
         UUID couponId = UUID.randomUUID();
 
         when(couponRepository.findById(couponId)).thenReturn(Optional.of(existingCoupon));
@@ -170,7 +211,8 @@ public class CouponServiceTest {
                 "SUMMER10",
                 OffsetDateTime.now(),
                 OffsetDateTime.now().plusDays(1),
-                20
+                20,
+                null
         );
 
 
@@ -181,6 +223,38 @@ public class CouponServiceTest {
         verify(couponMapper).updateCouponFromDTO(couponRequestDTO, existingCoupon);
         verify(couponRepository).save(existingCoupon);
 
+    }
+
+    @Test
+    void rejectsMaxUsesBelowUsedCount() {
+        Coupon coupon = new Coupon();
+        coupon.setOrganization(organization());
+        coupon.setUsedCount(5);
+        UUID couponId = UUID.randomUUID();
+        when(couponRepository.findById(couponId)).thenReturn(Optional.of(coupon));
+        CouponRequestDTO update = new CouponRequestDTO("LIMITED", OffsetDateTime.now(), OffsetDateTime.now().plusDays(1), 20, 4);
+
+        assertThrows(BusinessException.class, () -> couponService.updateCoupon(couponId, update));
+        verify(couponMapper, never()).updateCouponFromDTO(any(), any());
+        verify(couponRepository, never()).save(any());
+    }
+
+    @Test
+    void organizerCannotToggleCouponFromAnotherOrganization() {
+        Organization eventOrganization = organization();
+        Organization userOrganization = organization();
+        Event event = new Event(); event.setOrganization(eventOrganization);
+        Coupon coupon = new Coupon(); coupon.setEvent(event); coupon.setOrganization(eventOrganization);
+        UUID couponId = UUID.randomUUID();
+        User organizer = mock(User.class);
+        when(organizer.getRole()).thenReturn(Role.ORGANIZER);
+        when(organizer.getOrganization()).thenReturn(userOrganization);
+        when(userRepository.findByEmail("organizer-b@example.com")).thenReturn(Optional.of(organizer));
+        when(couponRepository.findById(couponId)).thenReturn(Optional.of(coupon));
+        SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken("organizer-b@example.com", "pw"));
+
+        assertThrows(org.springframework.security.access.AccessDeniedException.class, () -> couponService.setActive(couponId, false));
+        verify(couponRepository, never()).save(any());
     }
 
     @Test
@@ -195,7 +269,8 @@ public class CouponServiceTest {
                 "SUMMER10",
                 OffsetDateTime.now().plusDays(1),
                 OffsetDateTime.now(),
-                20
+                20,
+                null
         );
 
         assertThrows(BusinessException.class, () -> couponService.updateCoupon(couponId, couponUpdate));
@@ -214,7 +289,8 @@ public class CouponServiceTest {
                 "SUMMER10",
                 OffsetDateTime.now(),
                 OffsetDateTime.now().minusDays(3),
-                20
+                20,
+                null
         );
 
         assertThrows(BusinessException.class, () -> couponService.updateCoupon(couponId, couponUpdate));
@@ -224,10 +300,16 @@ public class CouponServiceTest {
     @Test
     void shouldThrowWhenUpdatingCouponThatDoesNotExist() {
         UUID couponId = UUID.randomUUID();
-        CouponRequestDTO data = new CouponRequestDTO("SUMMER10", OffsetDateTime.now(), OffsetDateTime.now().plusDays(1), 20);
+        CouponRequestDTO data = new CouponRequestDTO("SUMMER10", OffsetDateTime.now(), OffsetDateTime.now().plusDays(1), 20, null);
 
         assertThrows(BusinessException.class, () -> couponService.updateCoupon(couponId, data));
         verify(couponMapper, never()).updateCouponFromDTO(any(), any());
         verify(couponRepository, never()).save(any());
+    }
+
+    private Organization organization() {
+        Organization organization = mock(Organization.class);
+        lenient().when(organization.getId()).thenReturn(UUID.randomUUID());
+        return organization;
     }
 }

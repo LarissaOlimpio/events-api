@@ -8,6 +8,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
+import org.springframework.http.HttpStatus;
 
 import java.time.OffsetDateTime;
 import java.util.UUID;
@@ -35,9 +36,12 @@ public class CouponService {
         Event event = eventRepository.findById(eventId).orElseThrow(() -> new BusinessException("Event not found", org.springframework.http.HttpStatus.NOT_FOUND, "EVENT_NOT_FOUND"));
         authorize(event);
         validateDiscount(data.discount());
+        validateMaxUses(data.maxUses());
         validCouponDates(data.validFrom(), data.validUntil());
+        ensureCodeAvailable(event.getOrganization().getId(), data.code(), null);
         Coupon newCoupon = couponMapper.map(data);
         newCoupon.setEvent(event);
+        newCoupon.setOrganization(event.getOrganization());
         return couponRepository.save(newCoupon);
 
     }
@@ -56,7 +60,11 @@ public class CouponService {
                 .orElseThrow(() -> new BusinessException("Coupon not found.", org.springframework.http.HttpStatus.NOT_FOUND, "COUPON_NOT_FOUND"));
         authorize(coupon.getEvent());
         validateDiscount(data.discount());
+        validateMaxUses(data.maxUses());
+        if (data.maxUses() != null && data.maxUses() < coupon.getUsedCount())
+            throw new BusinessException("maxUses cannot be below usedCount");
         validCouponDates(data.validFrom(), data.validUntil());
+        ensureCodeAvailable(coupon.getOrganization().getId(), data.code(), couponId);
         couponMapper.updateCouponFromDTO(data, coupon);
         return couponRepository.save(coupon);
     }
@@ -68,9 +76,18 @@ public class CouponService {
         couponRepository.delete(coupon);
     }
 
+    @Transactional
+    public Coupon setActive(UUID couponId, boolean active) {
+        Coupon coupon = couponRepository.findById(couponId)
+                .orElseThrow(() -> new BusinessException("Coupon not found.", HttpStatus.NOT_FOUND, "COUPON_NOT_FOUND"));
+        authorize(coupon.getEvent());
+        coupon.setActive(active);
+        return couponRepository.save(coupon);
+    }
+
     private void validCouponDates(OffsetDateTime validFrom, OffsetDateTime validUntil) {
-        if (validFrom.isAfter(validUntil)) {
-            throw new BusinessException("validFrom must be before valid Until");
+        if (!validUntil.isAfter(validFrom)) {
+            throw new BusinessException("validUntil must be after validFrom");
         }
         if (validUntil.isBefore(OffsetDateTime.now())) {
             throw new BusinessException("validUntil must not be in the past");
@@ -79,6 +96,17 @@ public class CouponService {
 
     private void validateDiscount(Integer discount) {
         if (discount == null || discount < 1 || discount > 100) throw new BusinessException("discount must be between 1 and 100");
+    }
+
+    private void validateMaxUses(Integer maxUses) {
+        if (maxUses != null && maxUses < 1) throw new BusinessException("maxUses must be at least 1");
+    }
+
+    private void ensureCodeAvailable(UUID organizationId, String code, UUID exceptCouponId) {
+        boolean exists = exceptCouponId == null
+                ? couponRepository.existsByOrganizationIdAndCodeIgnoreCase(organizationId, code)
+                : couponRepository.existsByOrganizationIdAndCodeIgnoreCaseAndIdNot(organizationId, code, exceptCouponId);
+        if (exists) throw new BusinessException("Coupon code already exists in organization", HttpStatus.CONFLICT, "DUPLICATE_COUPON_CODE");
     }
 
     private void authorize(Event event) {

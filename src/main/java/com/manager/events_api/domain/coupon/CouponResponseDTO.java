@@ -9,6 +9,9 @@ public record CouponResponseDTO(
         Integer discount,
         OffsetDateTime validFrom,
         OffsetDateTime validUntil,
-        UUID eventId
+        UUID eventId,
+        Integer maxUses,
+        int usedCount,
+        boolean active
 ) {
 }

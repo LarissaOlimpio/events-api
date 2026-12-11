@@ -15,6 +15,7 @@ public record CouponRequestDTO(
         OffsetDateTime validUntil,
         @NotNull(message = "discount is required")
         @Min(1) @Max(100)
-        Integer discount
+        Integer discount,
+        @Min(1) Integer maxUses
 ) {
 }

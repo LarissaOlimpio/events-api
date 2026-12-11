@@ -38,6 +38,12 @@ public class CouponController {
         return ResponseEntity.ok(couponMapper.toResponseDTO(updatedCoupon));
     }
 
+    @PatchMapping("/{couponId}/active")
+    public ResponseEntity<CouponResponseDTO> setActive(@PathVariable UUID couponId, @RequestBody @Valid CouponActiveRequestDTO data) {
+        Coupon coupon = couponService.setActive(couponId, data.active());
+        return ResponseEntity.ok(couponMapper.toResponseDTO(coupon));
+    }
+
     @DeleteMapping("/{couponId}")
     public ResponseEntity<Void> delete(@PathVariable UUID couponId) {
         this.couponService.deleteCoupon(couponId);

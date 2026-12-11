@@ -9,4 +9,6 @@ import java.util.UUID;
 public interface CouponRepository extends JpaRepository<Coupon, UUID> {
 
     Page<Coupon> getAllCouponByEventId(UUID eventId, Pageable pageable);
+    boolean existsByOrganizationIdAndCodeIgnoreCase(UUID organizationId, String code);
+    boolean existsByOrganizationIdAndCodeIgnoreCaseAndIdNot(UUID organizationId, String code, UUID id);
 }
