@@ -91,8 +91,21 @@ Override it with `SPRING_PROFILES_ACTIVE` in any non-development environment.***
 |---------------------------------------|----------------------------------------|
 | `JWT_SECRET` (env var)                | Signing secret, at least 32 characters |
 | `api.security.token.expiration-hours` | Token lifetime in hours (default: `2`) |
+| `app.seed.enabled`                    | Create demo data at startup (default: `true`) |
 
 Never commit the secret. Set `JWT_SECRET` as an environment variable before running the application.
+
+### Demo data
+
+On startup, `app.seed.enabled` defaults to `true`. When no upcoming events exist, the application creates 24 upcoming
+events and adds two finished events when no finished events exist. It also creates these demo users when missing:
+
+| Email | Password | Role |
+|-------|----------|------|
+| `admin@example.com` | `Senha@123` | ADMIN |
+| `organizer@example.com` | `Senha@123` | ORGANIZER |
+
+Set `app.seed.enabled=false` to turn off seeding, including after events are created through the application.
 
 ### Authentication flow
 

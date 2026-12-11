@@ -16,6 +16,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.time.OffsetDateTime;
+import java.time.Clock;
 import java.math.BigDecimal;
 import java.util.Optional;
 import java.util.UUID;
@@ -40,11 +41,11 @@ public class EventServiceTest {
     @Mock
     private UserRepository userRepository;
 
-    @InjectMocks
     private EventService eventService;
 
     @BeforeEach
     void setUpAuthenticatedAdmin() {
+        eventService = new EventService(repository, eventMapper, addressMapper, userRepository, Clock.systemUTC());
         User admin = new User();
         admin.setEmail("admin@example.com");
         admin.setRole(Role.ADMIN);

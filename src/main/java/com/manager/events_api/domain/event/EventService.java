@@ -11,6 +11,7 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 
 import java.time.OffsetDateTime;
+import java.time.Clock;
 import java.util.UUID;
 import java.text.Normalizer;
 import java.util.Locale;
@@ -30,24 +31,40 @@ public class EventService {
     private final EventMapper eventMapper;
     private final AddressMapper addressMapper;
     private final UserRepository userRepository;
+    private final Clock clock;
 
-    public EventService(EventRepository repository, EventMapper eventMapper, AddressMapper addressMapper, UserRepository userRepository) {
+    public EventService(EventRepository repository, EventMapper eventMapper, AddressMapper addressMapper, UserRepository userRepository, Clock clock) {
         this.repository = repository;
         this.eventMapper = eventMapper;
         this.addressMapper = addressMapper;
         this.userRepository = userRepository;
+        this.clock = clock;
     }
 
     public Event createEvent(EventRequestDTO data) {
+        return createEvent(data, currentUser(), false);
+    }
+
+    public Event createEvent(EventRequestDTO data, User owner) {
+        return createEvent(data, owner, false);
+    }
+
+    public Event createFinishedEvent(EventRequestDTO data, User owner) {
+        return createEvent(data, owner, true);
+    }
+
+    private Event createEvent(EventRequestDTO data, User owner, boolean allowPastDate) {
+        if (!allowPastDate && !data.date().isAfter(OffsetDateTime.now(clock))) {
+            throw new BusinessException("Event date must be in the future");
+        }
         ensureEventDoesNotAlreadyExist(data);
         if (!data.remote() && data.address() == null) {
             throw new BusinessException("Address is required");
         }
         Event newEvent = eventMapper.map(data);
         newEvent.setSlug(uniqueSlug(data.title()));
-        User current = currentUser();
-        if (current.getRole() == Role.VIEWER) throw new AccessDeniedException("Forbidden");
-        newEvent.setOwner(current);
+        if (owner.getRole() == Role.VIEWER) throw new AccessDeniedException("Forbidden");
+        newEvent.setOwner(owner);
 
         if (newEvent.getRemote()) {
             newEvent.setAddress(null);
@@ -57,7 +74,7 @@ public class EventService {
 
     public Page<EventResponseDTO> getUpComingEvents(int page, int size, String title, String city, String uf, OffsetDateTime startDate, OffsetDateTime endDate) {
         Pageable pageable = PageRequest.of(page, size);
-        Specification<Event> spec = EventSpecifications.getEventsWithFilters(title, city, uf, startDate, endDate);
+        Specification<Event> spec = EventSpecifications.getEventsWithFilters(title, city, uf, startDate, endDate, clock);
         return repository.findAll(spec, pageable).map(eventMapper::toResponseDTO);
     }
 
@@ -124,7 +141,7 @@ public class EventService {
     }
 
     private void ensureEventIsEditable(Event event) {
-        if (event.getStatus() == EventStatus.FINISHED) {
+        if (event.getStatus(clock) == EventStatus.FINISHED) {
             throw new EventFinishedException("Finished events cannot be edited or deleted");
         }
     }

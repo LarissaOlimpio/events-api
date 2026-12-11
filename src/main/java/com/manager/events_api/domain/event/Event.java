@@ -6,6 +6,7 @@ import com.manager.events_api.domain.user.User;
 import jakarta.persistence.*;
 
 import java.time.OffsetDateTime;
+import java.time.Clock;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.UUID;
@@ -105,8 +106,8 @@ public class Event {
         return coupons;
     }
 
-    public EventStatus getStatus() {
-        return date.isBefore(OffsetDateTime.now()) ? EventStatus.FINISHED : EventStatus.UPCOMING;
+    public EventStatus getStatus(Clock clock) {
+        return date.isBefore(OffsetDateTime.now(clock)) ? EventStatus.FINISHED : EventStatus.UPCOMING;
     }
 
     public User getOwner() {

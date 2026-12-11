@@ -1,6 +1,7 @@
 package com.manager.events_api.domain.event;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
@@ -10,6 +11,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
+import java.time.Clock;
 import java.util.List;
 import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.*;
@@ -19,7 +21,9 @@ import static org.mockito.Mockito.*;
 @ExtendWith(MockitoExtension.class)
 class PublicEventQueryServiceTest {
     @Mock EventRepository repository;
-    @InjectMocks PublicEventQueryService service;
+    PublicEventQueryService service;
+
+    @BeforeEach void setUp() { service = new PublicEventQueryService(repository, Clock.systemUTC()); }
 
     @Test void convertsPriceToRoundedCentsAndSetsSummaryFields() {
         Event e = new Event(); e.setSlug("concert"); e.setTitle("Concert");

@@ -10,6 +10,7 @@ import org.springframework.stereotype.Service;
 
 import java.math.RoundingMode;
 import java.time.OffsetDateTime;
+import java.time.Clock;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -18,7 +19,8 @@ import java.util.UUID;
 @Service
 public class PublicEventQueryService {
     private final EventRepository repository;
-    public PublicEventQueryService(EventRepository repository) { this.repository = repository; }
+    private final Clock clock;
+    public PublicEventQueryService(EventRepository repository, Clock clock) { this.repository = repository; this.clock = clock; }
 
     public PageResponse<EventSummaryDTO> list(String q, EventCategory category, String city, String order, int page, int size) {
         if (page < 0 || size < 1 || size > 50) throw new BusinessException("Invalid page or size");
@@ -31,7 +33,7 @@ public class PublicEventQueryService {
         };
         Specification<Event> spec = (root, query, cb) -> {
             List<Predicate> predicates = new ArrayList<>();
-            predicates.add(cb.greaterThanOrEqualTo(root.get("date"), OffsetDateTime.now()));
+            predicates.add(cb.greaterThanOrEqualTo(root.get("date"), OffsetDateTime.now(clock)));
             if (category != null) predicates.add(cb.equal(root.get("category"), category));
             if (q != null && !q.isBlank()) {
                 String pattern = "%" + q.toLowerCase(Locale.ROOT) + "%";
@@ -53,12 +55,12 @@ public class PublicEventQueryService {
                 results.getTotalElements(), results.getTotalPages(), results.isLast());
     }
 
-    public List<String> cities() { return repository.findUpcomingCities(OffsetDateTime.now()); }
+    public List<String> cities() { return repository.findUpcomingCities(OffsetDateTime.now(clock)); }
 
     public EventPublicDetailDTO detail(String slug) {
         Event event = repository.findBySlug(slug).orElseThrow(() -> new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.NOT_FOUND));
         return new EventPublicDetailDTO(event.getId(), event.getSlug(), event.getTitle(), event.getDescription(), event.getCategory(),
-                event.getRemote(), event.getStatus(), event.getDate(), address(event), cents(event), false);
+                event.getRemote(), event.getStatus(clock), event.getDate(), address(event), cents(event), false);
     }
 
     private EventSummaryDTO summary(Event e) {
