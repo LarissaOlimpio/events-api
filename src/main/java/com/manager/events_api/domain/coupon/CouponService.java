@@ -12,6 +12,10 @@ import org.springframework.http.HttpStatus;
 
 import java.time.OffsetDateTime;
 import java.util.UUID;
+import java.time.Clock;
+import java.time.Instant;
+
+import com.manager.events_api.domain.event.EventStatus;
 import com.manager.events_api.domain.user.User;
 import com.manager.events_api.domain.user.Role;
 import com.manager.events_api.domain.user.UserRepository;
@@ -24,12 +28,31 @@ public class CouponService {
     private final CouponRepository couponRepository;
     private final CouponMapper couponMapper;
     private final UserRepository userRepository;
+    private final Clock clock;
 
-    public CouponService(CouponRepository couponRepository, EventRepository eventRepository, CouponMapper couponMapper, UserRepository userRepository) {
+    public CouponService(CouponRepository couponRepository, EventRepository eventRepository, CouponMapper couponMapper, UserRepository userRepository, Clock clock) {
         this.couponRepository = couponRepository;
         this.eventRepository = eventRepository;
         this.couponMapper = couponMapper;
         this.userRepository = userRepository;
+        this.clock = clock;
+    }
+
+    public CouponValidationResponseDTO validateForCheckout(UUID eventId, String code) {
+        Coupon coupon = couponRepository.findForValidation(eventId, code.trim())
+                .orElseThrow(this::invalidCoupon);
+        Instant now = Instant.now(clock);
+        if (!coupon.isActive() || coupon.getValidFrom() == null || coupon.getValidUntil() == null
+                || now.isBefore(coupon.getValidFrom().toInstant()) || now.isAfter(coupon.getValidUntil().toInstant())
+                || (coupon.getMaxUses() != null && coupon.getUsedCount() >= coupon.getMaxUses())
+                || coupon.getEvent().getStatus(clock) == EventStatus.FINISHED) {
+            throw invalidCoupon();
+        }
+        return new CouponValidationResponseDTO(coupon.getCode(), coupon.getDiscount(), coupon.getValidUntil().toInstant());
+    }
+
+    private BusinessException invalidCoupon() {
+        return new BusinessException("Coupon is invalid or expired", HttpStatus.UNPROCESSABLE_ENTITY, "COUPON_INVALID");
     }
 
     public Coupon addCouponToEvent(UUID eventId, CouponRequestDTO data) {
@@ -95,7 +118,8 @@ public class CouponService {
     }
 
     private void validateDiscount(Integer discount) {
-        if (discount == null || discount < 1 || discount > 100) throw new BusinessException("discount must be between 1 and 100");
+        if (discount == null || discount < 1 || discount > 100)
+            throw new BusinessException("discount must be between 1 and 100");
     }
 
     private void validateMaxUses(Integer maxUses) {
@@ -106,7 +130,8 @@ public class CouponService {
         boolean exists = exceptCouponId == null
                 ? couponRepository.existsByOrganizationIdAndCodeIgnoreCase(organizationId, code)
                 : couponRepository.existsByOrganizationIdAndCodeIgnoreCaseAndIdNot(organizationId, code, exceptCouponId);
-        if (exists) throw new BusinessException("Coupon code already exists in organization", HttpStatus.CONFLICT, "DUPLICATE_COUPON_CODE");
+        if (exists)
+            throw new BusinessException("Coupon code already exists in organization", HttpStatus.CONFLICT, "DUPLICATE_COUPON_CODE");
     }
 
     private void authorize(Event event) {

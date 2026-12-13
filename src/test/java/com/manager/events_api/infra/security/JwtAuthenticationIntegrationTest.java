@@ -4,6 +4,9 @@ import com.auth0.jwt.JWT;
 import com.auth0.jwt.algorithms.Algorithm;
 import com.manager.events_api.domain.event.EventMapper;
 import com.manager.events_api.domain.event.EventController;
+import com.manager.events_api.domain.coupon.CheckoutCouponController;
+import com.manager.events_api.domain.coupon.CouponService;
+import com.manager.events_api.domain.coupon.CouponValidationResponseDTO;
 import com.manager.events_api.domain.event.EventService;
 import com.manager.events_api.domain.user.Role;
 import com.manager.events_api.domain.user.User;
@@ -38,7 +41,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static org.springframework.data.domain.Page.empty;
 
-@WebMvcTest(controllers = {AuthController.class, EventController.class})
+@WebMvcTest(controllers = {AuthController.class, EventController.class, CheckoutCouponController.class})
 @Import({SecurityConfig.class, TokenService.class})
 @TestPropertySource(properties = "api.security.token.expiration-hours=2")
 class JwtAuthenticationIntegrationTest {
@@ -73,6 +76,9 @@ class JwtAuthenticationIntegrationTest {
 
     @MockitoBean
     private EventMapper eventMapper;
+
+    @MockitoBean
+    private CouponService couponService;
 
     private User user;
 
@@ -255,5 +261,38 @@ class JwtAuthenticationIntegrationTest {
 
         mockMvc.perform(get("/api/event").header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk());
+    }
+
+    @Test
+    void checkoutCouponValidationRequiresAuthenticationAndReturnsResponse() throws Exception {
+        UUID eventId = UUID.randomUUID();
+        when(couponService.validateForCheckout(eventId, "SAVE10"))
+                .thenReturn(new CouponValidationResponseDTO("Save10", 10, Instant.parse("2030-01-01T00:00:00Z")));
+        mockMvc.perform(post("/api/checkout/coupons/validate").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"eventId\":\"" + eventId + "\",\"code\":\" SAVE10 \"}"))
+                .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+
+        mockMvc.perform(post("/api/checkout/coupons/validate").header("Authorization", "Bearer " + loginAndGetToken())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"eventId\":\"" + eventId + "\",\"code\":\"SAVE10\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.code").value("Save10"))
+                .andExpect(jsonPath("$.percentOff").value(10))
+                .andExpect(jsonPath("$.validUntil").value("2030-01-01T00:00:00Z"));
+        verify(couponService).validateForCheckout(eventId, "SAVE10");
+    }
+
+    @Test
+    void checkoutCouponValidationUsesGenericInvalidResponseAndValidatesBody() throws Exception {
+        UUID eventId = UUID.randomUUID();
+        when(couponService.validateForCheckout(eq(eventId), anyString()))
+                .thenThrow(new BusinessException("Coupon is invalid or expired", HttpStatus.UNPROCESSABLE_ENTITY, "COUPON_INVALID"));
+        String token = loginAndGetToken();
+        mockMvc.perform(post("/api/checkout/coupons/validate").header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"eventId\":\"" + eventId + "\",\"code\":\"BAD\"}"))
+                .andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.code").value("COUPON_INVALID"))
+                .andExpect(jsonPath("$.detail").value("Coupon is invalid or expired"));
+        mockMvc.perform(post("/api/checkout/coupons/validate").header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"code\":\"\"}"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
     }
 }

@@ -63,6 +63,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/user").permitAll()
 
                         .requestMatchers(HttpMethod.PUT, "/api/user/me/password").authenticated()
+                        .requestMatchers(HttpMethod.POST, "/api/checkout/coupons/validate").authenticated()
 
                         .requestMatchers("/api/user/**").hasRole("ADMIN")
 

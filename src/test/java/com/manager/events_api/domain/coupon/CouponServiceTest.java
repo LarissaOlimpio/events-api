@@ -15,7 +15,11 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.time.OffsetDateTime;
 import java.util.Optional;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.UUID;
+
 import com.manager.events_api.domain.organization.Organization;
 
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -39,6 +43,9 @@ public class CouponServiceTest {
 
     @Mock
     private UserRepository userRepository;
+
+    @Mock
+    private Clock clock;
 
     @InjectMocks
     private CouponService couponService;
@@ -83,13 +90,55 @@ public class CouponServiceTest {
     }
 
     @Test
+    void validatesCouponRulesAtInclusiveBoundariesWithoutConsumingUse() {
+        Instant now = Instant.parse("2030-01-01T12:00:00Z");
+        when(clock.getZone()).thenReturn(ZoneOffset.UTC);
+        when(clock.instant()).thenReturn(now);
+        UUID eventId = UUID.randomUUID();
+        Event event = new Event();
+        event.setDate(OffsetDateTime.ofInstant(now.plusSeconds(3600), ZoneOffset.UTC));
+        Coupon coupon = new Coupon();
+        coupon.setCode("StoredCode");
+        coupon.setDiscount(15);
+        coupon.setValidFrom(OffsetDateTime.ofInstant(now, ZoneOffset.UTC));
+        coupon.setValidUntil(OffsetDateTime.ofInstant(now, ZoneOffset.UTC));
+        coupon.setMaxUses(2);
+        coupon.setUsedCount(1);
+        coupon.setEvent(event);
+        when(couponRepository.findForValidation(eventId, "storedcode")).thenReturn(Optional.of(coupon));
+
+        CouponValidationResponseDTO response = couponService.validateForCheckout(eventId, " storedcode ");
+
+        assertEquals("StoredCode", response.code());
+        assertEquals(15, response.percentOff());
+        assertEquals(now, response.validUntil());
+        assertEquals(1, coupon.getUsedCount());
+        verify(couponRepository, never()).save(any());
+    }
+
+    @Test
+    void rejectsInactiveCouponWithGenericError() {
+        UUID eventId = UUID.randomUUID();
+        Coupon coupon = new Coupon();
+        coupon.setActive(false);
+        coupon.setUsedCount(3);
+        when(couponRepository.findForValidation(eventId, "CODE")).thenReturn(Optional.of(coupon));
+        BusinessException exception = assertThrows(BusinessException.class, () -> couponService.validateForCheckout(eventId, "CODE"));
+        assertEquals("COUPON_INVALID", exception.getCode());
+        assertEquals("Coupon is invalid or expired", exception.getMessage());
+        assertEquals(3, coupon.getUsedCount());
+    }
+
+    @Test
     void duplicateCodeIsRejectedWithinOrganizationButAllowedAcrossOrganizations() {
         Organization firstOrganization = organization();
         Organization secondOrganization = organization();
         UUID firstEventId = UUID.randomUUID();
         UUID secondEventId = UUID.randomUUID();
-        Event firstEvent = new Event(); firstEvent.setOrganization(firstOrganization);
-        Event secondEvent = new Event(); secondEvent.setOrganization(secondOrganization);
+        Event firstEvent = new Event();
+        firstEvent.setOrganization(firstOrganization);
+        Event secondEvent = new Event();
+        secondEvent.setOrganization(secondOrganization);
         when(eventRepository.findById(firstEventId)).thenReturn(Optional.of(firstEvent));
         when(eventRepository.findById(secondEventId)).thenReturn(Optional.of(secondEvent));
         when(couponRepository.existsByOrganizationIdAndCodeIgnoreCase(firstOrganization.getId(), "SUMMER10")).thenReturn(true);
@@ -243,8 +292,11 @@ public class CouponServiceTest {
     void organizerCannotToggleCouponFromAnotherOrganization() {
         Organization eventOrganization = organization();
         Organization userOrganization = organization();
-        Event event = new Event(); event.setOrganization(eventOrganization);
-        Coupon coupon = new Coupon(); coupon.setEvent(event); coupon.setOrganization(eventOrganization);
+        Event event = new Event();
+        event.setOrganization(eventOrganization);
+        Coupon coupon = new Coupon();
+        coupon.setEvent(event);
+        coupon.setOrganization(eventOrganization);
         UUID couponId = UUID.randomUUID();
         User organizer = mock(User.class);
         when(organizer.getRole()).thenReturn(Role.ORGANIZER);
@@ -309,6 +361,7 @@ public class CouponServiceTest {
 
     private Organization organization() {
         Organization organization = mock(Organization.class);
+        // Some tests only attach the organization; others also exercise its identifier.
         lenient().when(organization.getId()).thenReturn(UUID.randomUUID());
         return organization;
     }
