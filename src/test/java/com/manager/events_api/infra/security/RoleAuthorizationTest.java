@@ -65,6 +65,8 @@ class RoleAuthorizationTest {
     @MockitoBean
     PasswordResetService passwordResetService;
     @MockitoBean
+    com.manager.events_api.domain.organization.InvitationService invitationService;
+    @MockitoBean
     EventService eventService;
     @MockitoBean
     EventMapper eventMapper;

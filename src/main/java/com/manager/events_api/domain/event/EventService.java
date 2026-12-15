@@ -76,6 +76,7 @@ public class EventService {
         } else if (organization == null) {
             throw new BusinessException("Organizer has no organization", org.springframework.http.HttpStatus.FORBIDDEN, "ORGANIZATION_REQUIRED");
         }
+        ensureOrganizationApproved(organization);
         newEvent.setOwner(owner);
         newEvent.setOrganization(organization);
 
@@ -103,7 +104,7 @@ public class EventService {
         EventDetailsDTO details = eventMapper.toDetailsDTO(event);
         return user.getRole() == Role.ADMIN || user.getRole() == Role.ORGANIZER
                 ? details
-                : new EventDetailsDTO(details.id(), details.title(), details.description(), details.eventUrl(), details.remote(), details.date(), details.address(), java.util.List.of(), details.price());
+                : new EventDetailsDTO(details.id(), details.title(), details.description(), details.eventUrl(), details.remote(), details.date(), details.address(), java.util.List.of(), details.price(), details.organizationId(), details.organizationName());
 
     }
 
@@ -124,6 +125,7 @@ public class EventService {
         Event event = repository.findById(eventId)
                 .orElseThrow(() -> new BusinessException("Event not found.", org.springframework.http.HttpStatus.NOT_FOUND, "EVENT_NOT_FOUND"));
         authorizeOwnerOrAdmin(event);
+        ensureOrganizationApproved(event.getOrganization());
         ensureEventIsEditable(event);
         this.repository.delete(event);
     }
@@ -133,6 +135,7 @@ public class EventService {
         Event event = repository.findById(eventId)
                 .orElseThrow(() -> new BusinessException("Event not found.", org.springframework.http.HttpStatus.NOT_FOUND, "EVENT_NOT_FOUND"));
         authorizeOwnerOrAdmin(event);
+        ensureOrganizationApproved(event.getOrganization());
         ensureEventIsEditable(event);
         handleAddressUpdate(event, data);
         eventMapper.updateEventFromDTO(data, event);
@@ -160,6 +163,11 @@ public class EventService {
         if (event.getStatus(clock) == EventStatus.FINISHED) {
             throw new EventFinishedException("Finished events cannot be edited or deleted");
         }
+    }
+
+    private void ensureOrganizationApproved(Organization organization) {
+        if (organization.getStatus() != com.manager.events_api.domain.organization.OrganizationStatus.APPROVED)
+            throw new BusinessException("Organization is not approved", org.springframework.http.HttpStatus.CONFLICT, "ORGANIZATION_NOT_APPROVED");
     }
 
     private void ensureEventDoesNotAlreadyExist(EventRequestDTO data) {

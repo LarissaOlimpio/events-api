@@ -58,6 +58,7 @@ public class CouponService {
     public Coupon addCouponToEvent(UUID eventId, CouponRequestDTO data) {
         Event event = eventRepository.findById(eventId).orElseThrow(() -> new BusinessException("Event not found", org.springframework.http.HttpStatus.NOT_FOUND, "EVENT_NOT_FOUND"));
         authorize(event);
+        ensureOrganizationApproved(event);
         validateDiscount(data.discount());
         validateMaxUses(data.maxUses());
         validCouponDates(data.validFrom(), data.validUntil());
@@ -82,6 +83,7 @@ public class CouponService {
         Coupon coupon = couponRepository.findById(couponId)
                 .orElseThrow(() -> new BusinessException("Coupon not found.", org.springframework.http.HttpStatus.NOT_FOUND, "COUPON_NOT_FOUND"));
         authorize(coupon.getEvent());
+        ensureOrganizationApproved(coupon.getEvent());
         validateDiscount(data.discount());
         validateMaxUses(data.maxUses());
         if (data.maxUses() != null && data.maxUses() < coupon.getUsedCount())
@@ -96,6 +98,7 @@ public class CouponService {
         Coupon coupon = couponRepository.findById(couponId)
                 .orElseThrow(() -> new BusinessException("Coupon not found.", org.springframework.http.HttpStatus.NOT_FOUND, "COUPON_NOT_FOUND"));
         authorize(coupon.getEvent());
+        ensureOrganizationApproved(coupon.getEvent());
         couponRepository.delete(coupon);
     }
 
@@ -104,6 +107,7 @@ public class CouponService {
         Coupon coupon = couponRepository.findById(couponId)
                 .orElseThrow(() -> new BusinessException("Coupon not found.", HttpStatus.NOT_FOUND, "COUPON_NOT_FOUND"));
         authorize(coupon.getEvent());
+        ensureOrganizationApproved(coupon.getEvent());
         coupon.setActive(active);
         return couponRepository.save(coupon);
     }
@@ -139,6 +143,11 @@ public class CouponService {
                 .orElseThrow(() -> new AccessDeniedException("Forbidden"));
         if (user.getRole() != Role.ADMIN && (user.getOrganization() == null || event.getOrganization() == null || !event.getOrganization().getId().equals(user.getOrganization().getId())))
             throw new AccessDeniedException("Forbidden");
+    }
+
+    private void ensureOrganizationApproved(Event event) {
+        if (event.getOrganization().getStatus() != com.manager.events_api.domain.organization.OrganizationStatus.APPROVED)
+            throw new BusinessException("Organization is not approved", HttpStatus.CONFLICT, "ORGANIZATION_NOT_APPROVED");
     }
 
 }

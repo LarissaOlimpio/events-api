@@ -19,10 +19,12 @@ import java.time.OffsetDateTime;
 import java.time.Clock;
 import java.math.BigDecimal;
 import java.util.Optional;
+import java.util.List;
 import java.util.UUID;
 import com.manager.events_api.domain.organization.Organization;
 import com.manager.events_api.domain.organization.OrganizationRepository;
 import com.manager.events_api.domain.organization.OrganizationStatus;
+import com.manager.events_api.support.TestFixtures;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 
@@ -53,21 +55,33 @@ public class EventServiceTest {
     @BeforeEach
     void setUpAuthenticatedAdmin() {
         eventService = new EventService(repository, eventMapper, addressMapper, userRepository, Clock.systemUTC(), organizationRepository);
-        User admin = new User();
-        admin.setEmail("admin@example.com");
-        admin.setRole(Role.ADMIN);
-        lenient().when(organizationRepository.findById(TEST_ORG_ID)).thenReturn(Optional.of(new Organization("Test", OrganizationStatus.APPROVED)));
-        lenient().when(userRepository.findByEmail("admin@example.com")).thenReturn(Optional.of(admin));
         SecurityContextHolder.getContext().setAuthentication(
                 new UsernamePasswordAuthenticationToken("admin@example.com", "password"));
     }
 
+    private void stubAdminUser() {
+        User admin = new User();
+        admin.setEmail("admin@example.com");
+        admin.setRole(Role.ADMIN);
+        when(userRepository.findByEmail("admin@example.com")).thenReturn(Optional.of(admin));
+    }
+
+    private void stubAdminCreation() {
+        stubAdminUser();
+        when(organizationRepository.findById(TEST_ORG_ID))
+                .thenReturn(Optional.of(TestFixtures.organization()));
+    }
+
+    private void stubOrganizerCreation() {
+        User organizer = TestFixtures.user("organizer@example.com", Role.ORGANIZER,
+                TestFixtures.organizationWithId(OrganizationStatus.APPROVED));
+        when(userRepository.findByEmail("admin@example.com")).thenReturn(Optional.of(organizer));
+    }
+
     @Test
     void organizersAreAuthorizedByOrganizationForEventReadUpdateAndDelete() {
-        Organization orgA = mock(Organization.class);
-        Organization orgB = mock(Organization.class);
-        when(orgA.getId()).thenReturn(UUID.randomUUID());
-        when(orgB.getId()).thenReturn(UUID.randomUUID());
+        Organization orgA = TestFixtures.organizationWithId(OrganizationStatus.APPROVED);
+        Organization orgB = TestFixtures.organizationWithId(OrganizationStatus.APPROVED);
         User organizerA = new User(); organizerA.setEmail("a@example.com"); organizerA.setRole(Role.ORGANIZER); organizerA.setOrganization(orgA);
         User organizerSameOrg = new User(); organizerSameOrg.setEmail("same@example.com"); organizerSameOrg.setRole(Role.ORGANIZER); organizerSameOrg.setOrganization(orgB);
         Event event = new Event(); event.setOrganization(orgB); event.setDate(OffsetDateTime.now().plusDays(2));
@@ -82,7 +96,7 @@ public class EventServiceTest {
         assertThrows(org.springframework.security.access.AccessDeniedException.class, () -> eventService.deleteEvent(eventId));
 
         SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken("same@example.com", "pw"));
-        EventDetailsDTO details = new EventDetailsDTO(eventId, "Title", "Description", "https://x", true, event.getDate(), null, java.util.List.of(), BigDecimal.ZERO);
+        EventDetailsDTO details = new EventDetailsDTO(eventId, "Title", "Description", "https://x", true, event.getDate(), null, java.util.List.of(), BigDecimal.ZERO, null, null);
         when(eventMapper.toDetailsDTO(event)).thenReturn(details);
         assertEquals(details, eventService.getEventDetails(eventId));
         EventRequestDTO update = new EventRequestDTO("Title", "Description", OffsetDateTime.now().plusDays(3), true, "https://x", null, EventCategory.PARTY, TEST_ORG_ID);
@@ -92,11 +106,13 @@ public class EventServiceTest {
         verify(repository).delete(event);
 
         SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken("admin@example.com", "pw"));
+        stubAdminUser();
         assertEquals(details, eventService.getEventDetails(eventId));
     }
 
     @Test
     void shouldCreateEventSuccessfullyWhenEventIsRemoteAndClearAddress() {
+        stubAdminCreation();
         EventRequestDTO data = new EventRequestDTO(
                 "Workshop Java",
                 "Description",
@@ -122,6 +138,7 @@ public class EventServiceTest {
 
     @Test
     void slugRemovesAccentsAndPunctuationAndUsesCollisionSuffix() {
+        stubAdminCreation();
         EventRequestDTO data = new EventRequestDTO("Café: Rock & Roll!", "Description", OffsetDateTime.now().plusDays(5), true,
                 "http://event.com", null, EventCategory.PARTY, TEST_ORG_ID);
         Event event = new Event(); event.setRemote(true);
@@ -135,6 +152,7 @@ public class EventServiceTest {
 
     @Test
     void shouldCreateEventSuccessfullyWhenEventIsNotRemoteAndAddressIsFull() {
+        stubAdminCreation();
         AddressRequestDTO addressDTO = new AddressRequestDTO(
                 "Sao Paulo",
                 "SP", null, null);
@@ -150,7 +168,7 @@ public class EventServiceTest {
         address.setCity("Sao Paulo");
         address.setUf("SP");
 
-        Event event = new Event();
+        Event event = TestFixtures.event();
         event.setRemote(false);
         event.setAddress(address);
 
@@ -168,6 +186,7 @@ public class EventServiceTest {
 
     @Test
     void shouldThrowExceptionWhenCreatingDuplicatedEvent() {
+        stubOrganizerCreation();
         EventRequestDTO data = new EventRequestDTO(
                 "Workshop Java",
                 "Description",
@@ -185,6 +204,7 @@ public class EventServiceTest {
 
     @Test
     void shouldThrowExceptionWhenEventIsNotRemoteAndIsWithoutAddressInCreate() {
+        stubOrganizerCreation();
         EventRequestDTO data = new EventRequestDTO(
                 "Workshop Java",
                 "Description",
@@ -202,13 +222,14 @@ public class EventServiceTest {
 
     @Test
     void shouldUpdateEventSuccessfullyWhenEventIsRemoteAndAddressIsNull() {
+        stubAdminUser();
         UUID eventId = UUID.randomUUID();
 
         Address address = new Address();
         address.setCity("Sao Paulo");
         address.setUf("SP");
 
-        Event event = new Event();
+        Event event = TestFixtures.event();
         event.setDate(OffsetDateTime.now().plusDays(20));
         event.setRemote(true);
         event.setAddress(address);
@@ -236,13 +257,14 @@ public class EventServiceTest {
 
     @Test
     void shouldUpdateEventSuccessfullyWhenEventIsNotRemoteAndAlreadyHasAddress() {
+        stubAdminUser();
         UUID eventId = UUID.randomUUID();
 
         Address address = new Address();
         address.setCity("Rio de Janeiro");
         address.setUf("RJ");
 
-        Event event = new Event();
+        Event event = TestFixtures.event();
         event.setDate(OffsetDateTime.now().plusDays(20));
         event.setRemote(false);
         event.setAddress(address);
@@ -276,9 +298,10 @@ public class EventServiceTest {
 
     @Test
     void shouldUpdateEventSuccessfullyWhenEventIsNotRemoteAndHasNoPreviousAddress() {
+        stubAdminUser();
         UUID eventId = UUID.randomUUID();
 
-        Event event = new Event();
+        Event event = TestFixtures.event();
         event.setDate(OffsetDateTime.now().plusDays(20));
         event.setRemote(true);
         event.setAddress(null);
@@ -317,7 +340,11 @@ public class EventServiceTest {
 
     @Test
     void shouldThrowExceptionWhenUpdatingFinishedEvent() {
-        Event finishedEvent = new Event();
+        stubAdminUser();
+        Event finishedEvent = TestFixtures.event(
+                OrganizationStatus.APPROVED,
+                OffsetDateTime.now().minusDays(1),
+                PublicationStatus.PUBLISHED);
         finishedEvent.setDate(OffsetDateTime.now().minusDays(1));
 
         UUID eventId = UUID.randomUUID();
@@ -340,7 +367,8 @@ public class EventServiceTest {
 
     @Test
     void shouldThrowExceptionWhenEventIsNotRemoteAndIsWithoutAddressInUpdating() {
-        Event event = new Event();
+        stubAdminUser();
+        Event event = TestFixtures.event();
         event.setDate(OffsetDateTime.now().plusDays(20));
         UUID eventId = UUID.randomUUID();
 
@@ -361,7 +389,8 @@ public class EventServiceTest {
 
     @Test
     void shouldDeleteSuccessfullyWhenEventWasNotFinished() {
-        Event event = new Event();
+        stubAdminUser();
+        Event event = TestFixtures.event();
         event.setDate(OffsetDateTime.now().plusDays(1));
         UUID eventId = UUID.randomUUID();
 
@@ -374,14 +403,52 @@ public class EventServiceTest {
 
     @Test
     void shouldThrowExceptionWhenDeleteFinishedEvent() {
-        Event event = new Event();
-        event.setDate(OffsetDateTime.now().minusDays(1));
+        stubAdminUser();
+        Event event = TestFixtures.event(
+                OrganizationStatus.APPROVED,
+                OffsetDateTime.now().minusDays(1),
+                PublicationStatus.PUBLISHED);
         UUID eventId = UUID.randomUUID();
 
         when(repository.findById(eventId)).thenReturn(Optional.of(event));
 
         assertThrows(EventFinishedException.class, () -> eventService.deleteEvent(eventId));
         verify(repository, never()).delete(any(Event.class));
+    }
+
+    @Test
+    void pendingAndRejectedOrganizationsCannotCreateOrUpdateEvents() {
+        stubAdminUser();
+        EventRequestDTO request = new EventRequestDTO(
+                "Restricted event",
+                "Description",
+                OffsetDateTime.now().plusDays(5),
+                true,
+                "https://example.com",
+                null,
+                EventCategory.PARTY,
+                TEST_ORG_ID);
+
+        for (OrganizationStatus status : List.of(
+                OrganizationStatus.PENDING, OrganizationStatus.REJECTED)) {
+            Organization organization = TestFixtures.organization(status);
+            Event mappedEvent = TestFixtures.event();
+            when(eventMapper.map(request)).thenReturn(mappedEvent);
+            when(organizationRepository.findById(TEST_ORG_ID)).thenReturn(Optional.of(organization));
+            assertEquals("ORGANIZATION_NOT_APPROVED", assertThrows(
+                    BusinessException.class,
+                    () -> eventService.createEvent(request)).getCode());
+
+            Event event = TestFixtures.event(organization);
+            UUID eventId = UUID.randomUUID();
+            when(repository.findById(eventId)).thenReturn(Optional.of(event));
+            assertEquals("ORGANIZATION_NOT_APPROVED", assertThrows(
+                    BusinessException.class,
+                    () -> eventService.updateEvent(eventId, request)).getCode());
+        }
+
+        verify(repository, never()).save(any(Event.class));
+        verify(eventMapper, never()).updateEventFromDTO(any(), any());
     }
 
     @Test

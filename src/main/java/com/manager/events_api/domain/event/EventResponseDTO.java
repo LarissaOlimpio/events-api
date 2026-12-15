@@ -16,6 +16,7 @@ public record EventResponseDTO(
         String slug,
         EventCategory category,
         PublicationStatus publicationStatus,
-        UUID organizationId
+        UUID organizationId,
+        String organizationName
 ) {
 }

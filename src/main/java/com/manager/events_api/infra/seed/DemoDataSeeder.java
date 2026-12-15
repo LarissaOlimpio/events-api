@@ -29,6 +29,10 @@ import com.manager.events_api.domain.organization.OrganizationStatus;
 @Component
 @ConditionalOnProperty(name = "app.seed.enabled", havingValue = "true", matchIfMissing = true)
 public class DemoDataSeeder implements ApplicationRunner {
+    public static final int DEMO_UPCOMING_EVENT_COUNT = 24;
+    public static final int DEMO_FINISHED_EVENT_COUNT = 2;
+    public static final int ACME_UPCOMING_EVENT_COUNT = 6;
+    public static final int ACME_FINISHED_EVENT_COUNT = 1;
     private static final String PASSWORD = "Senha@123";
 
     private final UserRepository users;
@@ -57,14 +61,69 @@ public class DemoDataSeeder implements ApplicationRunner {
         Organization organization = organizations.findAll().stream().filter(o -> o.getName().equals("Demo Org")).findFirst()
                 .orElseGet(() -> organizations.save(new Organization("Demo Org", OrganizationStatus.APPROVED)));
         User organizer = ensureUser("Organizador de Eventos", "organizer@example.com", Role.ORGANIZER);
-        organizer.setOrganization(organization);
-        users.save(organizer);
+        boolean organizationChanged = false;
+        if (organization.getStatus() != OrganizationStatus.APPROVED) {
+            organization.setStatus(OrganizationStatus.APPROVED);
+            organizationChanged = true;
+        }
+        if (organizer.getOrganization() == null
+                || !organization.getId().equals(organizer.getOrganization().getId())) {
+            organizer.setOrganization(organization);
+            users.save(organizer);
+        }
+        if (organization.getContactName() == null) {
+            organization.setContactName(organizer.getName());
+            organizationChanged = true;
+        }
+        if (organization.getContactEmail() == null) {
+            organization.setContactEmail(organizer.getEmail());
+            organizationChanged = true;
+        }
+        if (organizationChanged) organizations.save(organization);
+        Organization acme = organizations.findAll().stream().filter(o -> o.getName().equals("Acme Eventos")).findFirst()
+                .orElseGet(() -> organizations.save(new Organization("Acme Eventos", OrganizationStatus.APPROVED)));
+        boolean acmeChanged = false;
+        if (acme.getStatus() != OrganizationStatus.APPROVED) {
+            acme.setStatus(OrganizationStatus.APPROVED);
+            acmeChanged = true;
+        }
+        if (!"Marina Costa".equals(acme.getContactName())) {
+            acme.setContactName("Marina Costa");
+            acmeChanged = true;
+        }
+        if (!"marina@example.com".equals(acme.getContactEmail())) {
+            acme.setContactEmail("marina@example.com");
+            acmeChanged = true;
+        }
+        if (acmeChanged) organizations.save(acme);
+        User marina = ensureUser("Marina Costa", "marina@example.com", Role.ORGANIZER);
+        if (marina.getOrganization() == null
+                || !acme.getId().equals(marina.getOrganization().getId())) {
+            marina.setOrganization(acme);
+            users.save(marina);
+        }
         OffsetDateTime now = OffsetDateTime.now(clock);
 
-        if (!events.existsByDateGreaterThanEqual(now)) {
+        if (events.countByOrganizationIdAndDateGreaterThanEqual(acme.getId(), now) == 0) {
+            for (int i = 1; i <= ACME_UPCOMING_EVENT_COUNT; i++) {
+                OffsetDateTime date = now.plusDays(i * 20L);
+                String title = "Acme Eventos " + i;
+                create(marina, new SeedEvent(title, EventCategory.TECHNOLOGY, "S\u00e3o Paulo", "SP",
+                        "Centro de Eventos", "Avenida Paulista, 1000", 100, i * 20, false), date, false);
+            }
+        }
+
+        OffsetDateTime finishedDate = now.minusDays(30);
+        if (events.countByOrganizationIdAndDateLessThan(acme.getId(), now) == 0) {
+            create(marina, new SeedEvent("Acme Eventos Encerrado", EventCategory.MUSIC,
+                    "S\u00e3o Paulo", "SP", "Centro de Eventos", "Avenida Paulista, 1000",
+                    100, 30, false), finishedDate, true);
+        }
+
+        if (events.countByOrganizationIdAndDateGreaterThanEqual(organization.getId(), now) == 0) {
             seedUpcoming(organizer, now);
         }
-        if (!events.existsByDateLessThan(now)) {
+        if (events.countByOrganizationIdAndDateLessThan(organization.getId(), now) == 0) {
             seedFinished(organizer, now);
         }
     }

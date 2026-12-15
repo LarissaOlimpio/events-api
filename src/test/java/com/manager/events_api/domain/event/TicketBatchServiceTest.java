@@ -5,6 +5,7 @@ import com.manager.events_api.domain.organization.OrganizationStatus;
 import com.manager.events_api.domain.user.Role;
 import com.manager.events_api.domain.user.User;
 import com.manager.events_api.domain.user.UserRepository;
+import com.manager.events_api.support.TestFixtures;
 import com.manager.events_api.infra.exceptions.BusinessException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -31,7 +32,8 @@ class TicketBatchServiceTest {
     @AfterEach void clearSecurityContext() { SecurityContextHolder.clearContext(); }
 
     @Test void organizerOfAnotherOrganizationCannotCreateBatch() {
-        Event event = eventOwnedBy(org.mockito.Mockito.mock(Organization.class));
+        Organization organization = TestFixtures.organizationWithId(OrganizationStatus.APPROVED);
+        Event event = eventOwnedBy(organization);
         when(events.findById(event.getId())).thenReturn(Optional.of(event));
         authorizeAsDifferentOrganization(event);
 
@@ -40,7 +42,8 @@ class TicketBatchServiceTest {
     }
 
     @Test void organizerOfAnotherOrganizationCannotUpdateBatch() {
-        Event event = eventOwnedBy(org.mockito.Mockito.mock(Organization.class));
+        Organization organization = TestFixtures.organizationWithId(OrganizationStatus.APPROVED);
+        Event event = eventOwnedBy(organization);
         authorizeAsDifferentOrganization(event);
         TicketBatch batch = batchOf(event);
         when(batches.findById(any())).thenReturn(Optional.of(batch));
@@ -50,7 +53,8 @@ class TicketBatchServiceTest {
     }
 
     @Test void organizerOfAnotherOrganizationCannotDeleteBatch() {
-        Event event = eventOwnedBy(org.mockito.Mockito.mock(Organization.class));
+        Organization organization = TestFixtures.organizationWithId(OrganizationStatus.APPROVED);
+        Event event = eventOwnedBy(organization);
         authorizeAsDifferentOrganization(event);
         TicketBatch batch = batchOf(event);
         when(batches.findById(any())).thenReturn(Optional.of(batch));
@@ -60,8 +64,8 @@ class TicketBatchServiceTest {
     }
 
     @Test void publishFailsWhenNoBatchHasAvailability() {
-        Event event = eventOwnedBy(org.mockito.Mockito.mock(Organization.class));
-        when(event.getOrganization().getStatus()).thenReturn(OrganizationStatus.APPROVED);
+        Organization organization = TestFixtures.organizationWithId(OrganizationStatus.APPROVED);
+        Event event = eventOwnedBy(organization);
         when(events.findById(event.getId())).thenReturn(Optional.of(event));
         when(users.findByEmail("organizer-b@example.com")).thenReturn(Optional.of(admin()));
         when(batches.existsByEventIdAndAvailableQuantityGreaterThan(event.getId(), 0)).thenReturn(false);
@@ -71,20 +75,13 @@ class TicketBatchServiceTest {
     }
 
     private void authorizeAsDifferentOrganization(Event event) {
-        Organization orgB = org.mockito.Mockito.mock(Organization.class);
-        when(orgB.getId()).thenReturn(UUID.randomUUID());
-        when(event.getOrganization().getId()).thenReturn(UUID.randomUUID());
-        User user = new User(); user.setRole(Role.ORGANIZER); user.setOrganization(orgB);
+        Organization orgB = TestFixtures.organizationWithId(OrganizationStatus.APPROVED);
+        User user = TestFixtures.user("organizer-b@example.com", Role.ORGANIZER, orgB);
         when(users.findByEmail("organizer-b@example.com")).thenReturn(Optional.of(user));
     }
 
     private Event eventOwnedBy(Organization organization) {
-        UUID eventId = UUID.randomUUID();
-        when(organization.getId()).thenReturn(UUID.randomUUID());
-        Event event = new Event();
-        org.springframework.test.util.ReflectionTestUtils.setField(event, "id", eventId);
-        event.setOrganization(organization);
-        return event;
+        return TestFixtures.event(organization);
     }
 
     private TicketBatch batchOf(Event event) {
@@ -98,6 +95,6 @@ class TicketBatchServiceTest {
     }
 
     private User admin() {
-        User user = new User(); user.setRole(Role.ADMIN); return user;
+        return TestFixtures.user("organizer-b@example.com", Role.ADMIN, null);
     }
 }

@@ -56,10 +56,13 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
 
                         .requestMatchers("/error").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/public/organizations/requests").permitAll()
+                        .requestMatchers("/api/admin/organizations/**").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.GET, "/api/public/**").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/auth/login").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/auth/register").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/auth/forgot-password", "/api/auth/reset-password").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/auth/invitations/preview", "/api/auth/accept-invite").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/user").permitAll()
 
                         .requestMatchers(HttpMethod.PUT, "/api/user/me/password").authenticated()

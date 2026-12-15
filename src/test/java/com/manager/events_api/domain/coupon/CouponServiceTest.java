@@ -21,6 +21,8 @@ import java.time.ZoneOffset;
 import java.util.UUID;
 
 import com.manager.events_api.domain.organization.Organization;
+import com.manager.events_api.domain.organization.OrganizationStatus;
+import com.manager.events_api.support.TestFixtures;
 
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -52,17 +54,21 @@ public class CouponServiceTest {
 
     @BeforeEach
     void setUpAuthenticatedAdmin() {
-        User admin = new User();
-        admin.setEmail("admin@example.com");
-        admin.setRole(Role.ADMIN);
-        lenient().when(userRepository.findByEmail("admin@example.com")).thenReturn(Optional.of(admin));
         SecurityContextHolder.getContext().setAuthentication(
                 new UsernamePasswordAuthenticationToken("admin@example.com", "password"));
     }
 
+    private void stubAdmin() {
+        User admin = new User();
+        admin.setEmail("admin@example.com");
+        admin.setRole(Role.ADMIN);
+        when(userRepository.findByEmail("admin@example.com")).thenReturn(Optional.of(admin));
+    }
+
     @Test
     void shouldAddCouponSuccessfullyWhenDatesAreValid() {
-        Event event = new Event();
+        stubAdmin();
+        Event event = TestFixtures.event();
         Organization eventOrganization = organization();
         event.setOrganization(eventOrganization);
         UUID eventId = UUID.randomUUID();
@@ -131,13 +137,14 @@ public class CouponServiceTest {
 
     @Test
     void duplicateCodeIsRejectedWithinOrganizationButAllowedAcrossOrganizations() {
+        stubAdmin();
         Organization firstOrganization = organization();
         Organization secondOrganization = organization();
         UUID firstEventId = UUID.randomUUID();
         UUID secondEventId = UUID.randomUUID();
-        Event firstEvent = new Event();
+        Event firstEvent = TestFixtures.event(firstOrganization);
         firstEvent.setOrganization(firstOrganization);
-        Event secondEvent = new Event();
+        Event secondEvent = TestFixtures.event(secondOrganization);
         secondEvent.setOrganization(secondOrganization);
         when(eventRepository.findById(firstEventId)).thenReturn(Optional.of(firstEvent));
         when(eventRepository.findById(secondEventId)).thenReturn(Optional.of(secondEvent));
@@ -165,31 +172,25 @@ public class CouponServiceTest {
 
     @Test
     void couponListingRejectsNonOwnerAndAllowsOwner() {
+        stubAdmin();
         UUID eventId = UUID.randomUUID();
-        User owner = mock(User.class);
-        when(owner.getRole()).thenReturn(Role.ORGANIZER);
-        Organization org = mock(Organization.class);
-        when(org.getId()).thenReturn(UUID.randomUUID());
-        when(owner.getOrganization()).thenReturn(org);
-        User other = mock(User.class);
-        when(other.getRole()).thenReturn(Role.ORGANIZER);
-        Organization otherOrg = mock(Organization.class);
-        when(otherOrg.getId()).thenReturn(UUID.randomUUID());
-        when(other.getOrganization()).thenReturn(otherOrg);
-        Event event = new Event();
+        Organization org = organization();
+        User owner = TestFixtures.user("owner@example.com", Role.ORGANIZER, org);
+        Organization otherOrg = organization();
+        User other = TestFixtures.user("other@example.com", Role.ORGANIZER, otherOrg);
+        Event event = TestFixtures.event(org);
         event.setOrganization(org);
         when(eventRepository.findById(eventId)).thenReturn(Optional.of(event));
         SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken("other@example.com", "pw"));
         when(userRepository.findByEmail("other@example.com")).thenReturn(Optional.of(other));
         assertThrows(org.springframework.security.access.AccessDeniedException.class, () -> couponService.getAllCouponByEvent(eventId, 0, 10));
-        when(other.getOrganization()).thenReturn(org);
+        other.setOrganization(org);
         when(couponRepository.getAllCouponByEventId(eq(eventId), any())).thenReturn(new org.springframework.data.domain.PageImpl<>(java.util.List.of()));
         assertNotNull(couponService.getAllCouponByEvent(eventId, 0, 10));
         SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken("owner@example.com", "pw"));
         when(userRepository.findByEmail("owner@example.com")).thenReturn(Optional.of(owner));
         assertNotNull(couponService.getAllCouponByEvent(eventId, 0, 10));
-        User viewer = mock(User.class);
-        when(viewer.getRole()).thenReturn(Role.CUSTOMER);
+        User viewer = TestFixtures.user("viewer@example.com", Role.CUSTOMER, null);
         SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken("viewer@example.com", "pw"));
         when(userRepository.findByEmail("viewer@example.com")).thenReturn(Optional.of(viewer));
         assertThrows(org.springframework.security.access.AccessDeniedException.class, () -> couponService.getAllCouponByEvent(eventId, 0, 10));
@@ -199,7 +200,8 @@ public class CouponServiceTest {
 
     @Test
     void shouldThrowExceptionWhenValidFromWasAfterValidUntilInAddCouponToEvent() {
-        Event event = new Event();
+        stubAdmin();
+        Event event = TestFixtures.event();
         UUID eventId = UUID.randomUUID();
 
         when(eventRepository.findById(eventId)).thenReturn(Optional.of(event));
@@ -219,7 +221,8 @@ public class CouponServiceTest {
 
     @Test
     void rejectsCouponWhenValidUntilEqualsValidFrom() {
-        Event event = new Event();
+        stubAdmin();
+        Event event = TestFixtures.event();
         UUID eventId = UUID.randomUUID();
         when(eventRepository.findById(eventId)).thenReturn(Optional.of(event));
         OffsetDateTime sameTime = OffsetDateTime.now().plusDays(1);
@@ -231,7 +234,8 @@ public class CouponServiceTest {
 
     @Test
     void shouldThrowExceptionWhenValidUntilWasBeforeCurrentDateInAddCouponToEvent() {
-        Event event = new Event();
+        stubAdmin();
+        Event event = TestFixtures.event();
         UUID eventId = UUID.randomUUID();
 
         when(eventRepository.findById(eventId)).thenReturn(Optional.of(event));
@@ -250,8 +254,9 @@ public class CouponServiceTest {
 
     @Test
     void shouldUpdateCouponSuccessfullyWhenDatesAreValid() {
-        Coupon existingCoupon = new Coupon();
-        existingCoupon.setOrganization(organization());
+        stubAdmin();
+        Event event = TestFixtures.event();
+        Coupon existingCoupon = TestFixtures.coupon(event);
         UUID couponId = UUID.randomUUID();
 
         when(couponRepository.findById(couponId)).thenReturn(Optional.of(existingCoupon));
@@ -276,8 +281,8 @@ public class CouponServiceTest {
 
     @Test
     void rejectsMaxUsesBelowUsedCount() {
-        Coupon coupon = new Coupon();
-        coupon.setOrganization(organization());
+        stubAdmin();
+        Coupon coupon = TestFixtures.coupon(TestFixtures.event());
         coupon.setUsedCount(5);
         UUID couponId = UUID.randomUUID();
         when(couponRepository.findById(couponId)).thenReturn(Optional.of(coupon));
@@ -286,6 +291,40 @@ public class CouponServiceTest {
         assertThrows(BusinessException.class, () -> couponService.updateCoupon(couponId, update));
         verify(couponMapper, never()).updateCouponFromDTO(any(), any());
         verify(couponRepository, never()).save(any());
+    }
+
+    @Test
+    void pendingAndRejectedOrganizationsCannotCreateOrUpdateCoupons() {
+        stubAdmin();
+        CouponRequestDTO request = new CouponRequestDTO(
+                "RESTRICTED",
+                OffsetDateTime.now(),
+                OffsetDateTime.now().plusDays(3),
+                10,
+                null);
+
+        for (OrganizationStatus status : new OrganizationStatus[]{
+                OrganizationStatus.PENDING, OrganizationStatus.REJECTED}) {
+            Event event = TestFixtures.event(
+                    status, OffsetDateTime.now().plusDays(10),
+                    com.manager.events_api.domain.event.PublicationStatus.PUBLISHED);
+            UUID eventId = UUID.randomUUID();
+            when(eventRepository.findById(eventId)).thenReturn(Optional.of(event));
+            assertEquals("ORGANIZATION_NOT_APPROVED", assertThrows(
+                    BusinessException.class,
+                    () -> couponService.addCouponToEvent(eventId, request)).getCode());
+
+            Coupon coupon = TestFixtures.coupon(event);
+            UUID couponId = UUID.randomUUID();
+            when(couponRepository.findById(couponId)).thenReturn(Optional.of(coupon));
+            assertEquals("ORGANIZATION_NOT_APPROVED", assertThrows(
+                    BusinessException.class,
+                    () -> couponService.updateCoupon(couponId, request)).getCode());
+        }
+
+        verify(couponRepository, never()).save(any(Coupon.class));
+        verify(couponMapper, never()).map(any());
+        verify(couponMapper, never()).updateCouponFromDTO(any(), any());
     }
 
     @Test
@@ -311,8 +350,8 @@ public class CouponServiceTest {
 
     @Test
     void shouldThrowExceptionWhenValidFromWasAfterValidUntilInUpdateCoupon() {
-
-        Coupon coupon = new Coupon();
+        stubAdmin();
+        Coupon coupon = TestFixtures.coupon(TestFixtures.event());
         UUID couponId = UUID.randomUUID();
 
         when(couponRepository.findById(couponId)).thenReturn(Optional.of(coupon));
@@ -332,7 +371,8 @@ public class CouponServiceTest {
 
     @Test
     void shouldThrowExceptionWhenValidUntilWasBeforeCurrentDateInUpdateCoupon() {
-        Coupon coupon = new Coupon();
+        stubAdmin();
+        Coupon coupon = TestFixtures.coupon(TestFixtures.event());
         UUID couponId = UUID.randomUUID();
 
         when(couponRepository.findById(couponId)).thenReturn(Optional.of(coupon));
@@ -360,9 +400,7 @@ public class CouponServiceTest {
     }
 
     private Organization organization() {
-        Organization organization = mock(Organization.class);
-        // Some tests only attach the organization; others also exercise its identifier.
-        lenient().when(organization.getId()).thenReturn(UUID.randomUUID());
-        return organization;
+        return TestFixtures.organizationWithId(
+                com.manager.events_api.domain.organization.OrganizationStatus.APPROVED);
     }
 }

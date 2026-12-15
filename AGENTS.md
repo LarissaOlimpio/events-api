@@ -20,6 +20,7 @@ PostgreSQL schema migrations.
 - `domain/coupon/`: `Coupon` entity, DTOs, mappers, and `CouponService`.
 - `domain/user/`: entities (`User`, `Role`, `PasswordResetToken`), DTOs, `UserService`, and `PasswordResetService`.
 - `domain/address/`: `Address` entity, `AddressRequestDTO`, and mapping.
+- `domain/organization/`: organizations, public registration, admin review, and time-limited invitations.
 - `infra/security/`: stateless JWT configuration, authentication filter, and `SecurityConfig`.
 - `infra/exceptions/`: `BusinessException` and `RestExceptionHandler`.
 - `src/main/resources/db/migration/`: versioned Flyway SQL migration scripts.
@@ -57,7 +58,7 @@ in code, logs, or documentation.
 - **Password Recovery:** `POST /api/auth/forgot-password` invalidates pending tokens, generates a secure random token (
   32 URL-safe bytes), persists only its SHA-256 hash (`PasswordResetToken`, 30-minute default expiration), and sends the
   reset link via `EmailSender` (logs the link in dev). `POST /api/auth/reset-password` validates and consumes the token.
-- **Roles (`Role`):** `ADMIN`, `ORGANIZER`, `VIEWER`.
+- **Roles (`Role`):** `ADMIN`, `ORGANIZER`, `CUSTOMER`.
 - **`UserService` Rules:**
     - `POST /api/user` is public, enforces unique email and password ≥ 8 characters (BCrypt hash), and always assigns
       `Role.VIEWER`.
@@ -79,6 +80,14 @@ in code, logs, or documentation.
     - Finished events (`EventStatus.FINISHED`) cannot be updated or deleted.
 - **`CouponService` Rules:**
     - Requires `discount` between `1` and `100`, `validFrom <= validUntil`, and `validUntil` not in the past.
+    - Event and coupon writes require an `APPROVED` organization.
+
+### Organization onboarding
+
+- Public organization requests create `PENDING` organizations; the entity default remains `APPROVED` for legacy and seed data.
+- Organization approval, rejection, invitations, and organization administration are available only to `ADMIN`.
+- Invitation tokens are single-use, stored as SHA-256 hashes, and use `OffsetDateTime` with the injected `Clock`.
+- `/api/admin/organizations/**` responses use DTOs and paginated lists use the project's `PageResponse`.
 
 ## AI Agent Rules (Codex)
 

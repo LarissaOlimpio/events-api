@@ -30,6 +30,7 @@ public interface EventRepository extends JpaRepository<Event, UUID>, JpaSpecific
     Optional<Event> findById(UUID eventId);
 
     boolean existsByTitleAndDate(String title, OffsetDateTime date);
+    boolean existsByTitle(String title);
 
     boolean existsByDateGreaterThanEqual(OffsetDateTime date);
 
@@ -38,6 +39,10 @@ public interface EventRepository extends JpaRepository<Event, UUID>, JpaSpecific
     long countByDateGreaterThanEqual(OffsetDateTime date);
 
     long countByDateLessThan(OffsetDateTime date);
+
+    long countByOrganizationIdAndDateGreaterThanEqual(UUID organizationId, OffsetDateTime date);
+
+    long countByOrganizationIdAndDateLessThan(UUID organizationId, OffsetDateTime date);
 
     boolean existsBySlug(String slug);
 

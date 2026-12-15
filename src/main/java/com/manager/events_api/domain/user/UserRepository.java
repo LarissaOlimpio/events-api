@@ -8,6 +8,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 public interface UserRepository extends JpaRepository<User, UUID> {
+    java.util.List<User> findByOrganizationIdAndRole(UUID organizationId, Role role);
     boolean existsByEmail(String data);
 
     Page<User> findByNameContainingIgnoreCase(String name, Pageable pageable);

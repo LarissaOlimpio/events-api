@@ -16,5 +16,7 @@ public record EventDetailsDTO(UUID id,
                               OffsetDateTime date,
                               AddressResponseDTO address,
                               List<CouponResponseDTO> coupons,
-                              BigDecimal price) {
+                              BigDecimal price,
+                              UUID organizationId,
+                              String organizationName) {
 }

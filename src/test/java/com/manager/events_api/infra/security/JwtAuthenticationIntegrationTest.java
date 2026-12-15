@@ -67,6 +67,8 @@ class JwtAuthenticationIntegrationTest {
 
     @MockitoBean
     private PasswordResetService passwordResetService;
+    @MockitoBean
+    private com.manager.events_api.domain.organization.InvitationService invitationService;
 
     @MockitoBean
     private UserService userService;

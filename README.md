@@ -74,6 +74,22 @@ event catalog** that powers the TicketHub web front-end.
 
 ## 🌐 Public Catalog API
 
+### Organization onboarding
+
+| Endpoint | Description | Access |
+|---|---|---|
+| `POST /api/public/organizations/requests` | Submit a company request; always returns `202` | Public |
+| `POST /api/auth/invitations/preview` | Preview a valid organization invitation | Public |
+| `POST /api/auth/accept-invite` | Accept an invitation and receive an organizer session | Public |
+| `GET /api/admin/organizations` | Filter and paginate organizations | `ADMIN` |
+| `GET /api/admin/organizations/{id}` | Organization summary, organizers, and latest invitation | `ADMIN` |
+| `POST /api/admin/organizations/{id}/approve` | Approve and invite the contact | `ADMIN` |
+| `POST /api/admin/organizations/{id}/reject` | Reject and notify the contact | `ADMIN` |
+| `POST /api/admin/organizations/{id}/invitations/resend` | Replace the unused invitation | `ADMIN` |
+| `GET /api/admin/organizations/{id}/events` | Paginated events for that organization, including finished events | `ADMIN` |
+
+Approving creates an `ORGANIZER` invitation that expires after `app.invitation.expiration-hours` (default `72`). Only the invitation token hash is stored.
+
 These endpoints require no token.
 
 | Endpoint                        | Description                                                |
@@ -136,6 +152,9 @@ events). An unknown slug returns `404`.
 | `POST /api/auth/register`                                             | Public (always creates a `CUSTOMER` and logs the user in)                     |
 | `POST /api/auth/forgot-password`                                      | Public (always returns `202`, even if the email is unknown)                   |
 | `POST /api/auth/reset-password`                                       | Public (requires a valid reset token)                                         |
+| `POST /api/auth/invitations/preview`, `POST /api/auth/accept-invite`   | Public (valid organization invitation token)                                   |
+| `POST /api/public/organizations/requests`                             | Public (registration requests always return 202)                               |
+| `/api/admin/organizations/**`                                         | `ADMIN` only                                                                  |
 | `GET /api/auth/me`                                                    | Any authenticated user                                                        |
 | `POST /api/user` (signup)                                             | Public (always creates a `CUSTOMER`; kept for compatibility)                  |
 | `PUT /api/user/me/password`                                           | Any authenticated user                                                        |
@@ -220,6 +239,7 @@ environment.
 | `JWT_SECRET` (env var)                  | Signing secret, at least 32 characters                                                |
 | `api.security.token.expiration-hours`   | Token lifetime in hours (default: `2`)                                                |
 | `app.password-reset.expiration-minutes` | Password reset token lifetime in minutes (default: `30`)                              |
+| `app.invitation.expiration-hours`       | Organization invitation lifetime in hours (default: `72`)                            |
 | `app.frontend-url`                      | Front-end base URL used to build the reset link (default: `http://localhost:5173`)    |
 | `app.seed.enabled`                      | Create demo data at startup (default: `true`)                                         |
 | `app.openapi.ui-enabled`                | Expose Swagger UI and `/v3/api-docs` (default: `false`; enabled by the `dev` profile) |
@@ -237,8 +257,9 @@ if every upcoming event has passed. It also creates these demo users when missin
 |-------------------------|-------------|-----------|
 | `admin@example.com`     | `Senha@123` | ADMIN     |
 | `organizer@example.com` | `Senha@123` | ORGANIZER |
+| `marina@example.com`    | `Senha@123` | ORGANIZER (Acme Eventos) |
 
-Customers are created through the signup endpoints. Set `app.seed.enabled=false` to turn off seeding, including
+The seeder also creates the approved `Acme Eventos` organization and its six upcoming and one finished demo event. Organization requests are submitted at `POST /api/public/organizations/requests`; administrators manage them under `/api/admin/organizations`. Invitation links expire after `app.invitation.expiration-hours` (default `72`). Customers are created through the signup endpoints. Set `app.seed.enabled=false` to turn off seeding, including
 after events are created through the application, and never keep the demo users in a real environment.
 
 ### API documentation
